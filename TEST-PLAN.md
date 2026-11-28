@@ -383,6 +383,11 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-PHOST-024` | `pipedRelayUrl`                     | Only Funnel `:8443` urls with `host=` are rewritten; to env's proxy with no phone; `PIPED_LOCAL_PROXY_URL` env only.   |
 | `BE-PHOST-025` | `GET /api/v1/stream/:token`         | An unreachable phone is marked down, the stream refreshed from the next Piped, and the fresh url plays.                |
 | `BE-PHOST-026` | `GET /api/v1/stream/:token`         | A host-down 502 from the proxy recovers the same way; a token with nothing to refresh gets 502, not 500.               |
+| `BE-PHOST-027` | `GET /admin/piped-hosts/:uuid/live` | Reads the phone's `/_sonare/status` with `X-Sonare-Key`; `{ live, fetchedAt, ms }`; admin only; unknown phone 404.     |
+| `BE-PHOST-028` | `GET /admin/piped-hosts/:uuid/live` | Unreachable or slow: 502 UPSTREAM_UNAVAILABLE; a 404 (old hostd), 403 or non-JSON: 502 UPSTREAM_ERROR; health kept.    |
+| `BE-PHOST-029` | `POST …/:uuid/actions/:action`      | connect, disconnect, check and update are POSTed with the key; the phone's status and JSON (incl. 409) pass through.   |
+| `BE-PHOST-030` | `POST …/:uuid/actions/:action`      | Unknown action 400, unknown phone 404, unreachable 502; the phone's 401 becomes 502; check waits 200 s, others 15 s.   |
+| `BE-PHOST-031` | `POST …/:uuid/actions/:action`      | 20 actions a minute per admin, then 429 RATE_LIMITED with Retry-After; `/live` is not limited.                         |
 
 ---
 
