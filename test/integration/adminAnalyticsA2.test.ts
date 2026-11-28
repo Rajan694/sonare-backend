@@ -31,11 +31,15 @@ describe('Admin Analytics Phase A2', () => {
       { day: today, actor: 'u-3', kind: 'user', client: 'web', install: 'guest-signed-in' },
     ]);
 
-    // Insert API usage hourly for today
-    const nowHour = new Date();
-    nowHour.setUTCMinutes(0, 0, 0);
+    // Insert API usage hourly for today. Usage is kept per UTC hour, and the overview puts each
+    // hour on the ANALYTICS_TIME_ZONE date its start falls on. So use the UTC hour holding noon in
+    // that zone: the current UTC hour fails right after midnight in a half-hour zone (at 00:18 IST
+    // the hour began at 18:00 UTC, which is 23:30 IST yesterday).
+    const [hourRow] = await sql<{ hour: string }[]>`
+      SELECT to_char(date_trunc('hour', ((${today}::date + time '12:00') AT TIME ZONE ${tz}) AT TIME ZONE 'UTC'),
+                     'YYYY-MM-DD"T"HH24:00:00.000"Z"') AS hour`;
     await db.insert(apiUsageHourly).values({
-      hour: nowHour,
+      hour: new Date(hourRow.hour),
       method: 'GET',
       route: '/api/v1/tracks',
       count: 20,
