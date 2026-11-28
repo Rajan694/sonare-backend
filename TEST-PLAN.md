@@ -353,6 +353,37 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-PKEY-004` | `pipedMediaUrl`             | With `PIPED_LOCAL_PROXY_URL`, Piped's proxy urls (with `host=`) go to the local proxy; googlevideo urls don't. |
 | `BE-PKEY-005` | `GET /api/v1/stream/:token` | With Funnel on, a local relay plays from the local proxy.                                                      |
 
+### Piped hosts (phones running sonare-hostd)
+
+| Test ID        | Method / Scope                      | Description & Assertions                                                                                               |
+| :------------- | :---------------------------------- | :--------------------------------------------------------------------------------------------------------------------- |
+| `BE-PHOST-001` | `signPipedHostRequest`              | Canonical `uuid\|action\|role\|api_url\|ts` and its HMAC match the published openssl test vector; uppercase hex is ok. |
+| `BE-PHOST-002` | `POST /api/v1/piped-hosts/register` | A missing, wrong-key or tampered (`api_url` changed) signature gets 401 BAD_SIGNATURE and stores nothing.              |
+| `BE-PHOST-003` | `POST /api/v1/piped-hosts/register` | A ts not newer than the device's `last_ts` gets 401 REPLAYED; more than 5 minutes off either way 401 CLOCK_SKEW.       |
+| `BE-PHOST-004` | `POST /api/v1/piped-hosts/register` | Without `PIPED_KEY` every request gets 401 NO_PIPED_KEY.                                                               |
+| `BE-PHOST-005` | `POST /api/v1/piped-hosts/register` | `api_url` must be `https://sonare-host-<name>.<PIPED_HOSTS_TAILNET>` exactly (no port, path, http, other tailnet).     |
+| `BE-PHOST-006` | `POST /api/v1/piped-hosts/*`        | Body action must match the route, claim carries role active, release role released; uuid lowercase; ts a number.       |
+| `BE-PHOST-007` | `POST /api/v1/piped-hosts/claim`    | Register then claim: active at epoch 1, reply names it, row written (role, epoch, last_ts, network, status ok).        |
+| `BE-PHOST-008` | `POST /api/v1/piped-hosts/claim`    | Each claim takes the next epoch; the previous active becomes released (handover) or standby (`mode: standby`).         |
+| `BE-PHOST-009` | `POST /api/v1/piped-hosts/register` | A phone that missed a handover and registers as active hears `superseded` and keeps its role; the active one `active`. |
+| `BE-PHOST-010` | `POST /api/v1/piped-hosts/*`        | Unknown device: claim/release answer `ok: false, you: unknown`; registering as active is taken back if nobody is.      |
+| `BE-PHOST-011` | `POST /api/v1/piped-hosts/release`  | Release, or register as standby/released, steps the phone down and selection follows.                                  |
+| `BE-PHOST-012` | `POST /api/v1/piped-hosts/*`        | Rate limited per address: the 31st request in a minute gets 429 with Retry-After.                                      |
+| `BE-PHOST-013` | `loadPipedHosts`                    | Roles and epochs survive a reload; deleting the newest-epoch host never lets its epoch be handed out again.            |
+| `BE-PHOST-014` | `pipedTargets`                      | Pin only; else healthy active, healthy standbys (unmetered first, then priority), env last; down/released left out.    |
+| `BE-PHOST-015` | `runPipedHostChecks`                | Checks non-released hosts with the key; a down host backs off (1, 2 min), is not checked early, and comes back.        |
+| `BE-PHOST-016` | `markPipedHostDown`                 | Requests failing on a host already down don't push its next check further out.                                         |
+| `BE-PHOST-017` | `GET /api/v1/healthz`               | `pipedHost` is the phone in use (`{ uuid, name }`), or `env`.                                                          |
+| `BE-PHOST-018` | `/api/v1/admin/piped-hosts`         | Needs an admin token, not a user one.                                                                                  |
+| `BE-PHOST-019` | `/api/v1/admin/piped-hosts`         | List with current host and epoch; PATCH priority and role (active: new epoch, old active standby); check; DELETE; 404. |
+| `BE-PHOST-020` | `Piped.*`                           | An unreachable active phone is marked down and the call goes to the standby, with the key; later calls skip it.        |
+| `BE-PHOST-021` | `Piped.*`                           | A 502 with `X-Sonare-Host-Down: 1` fails over and marks down; a plain 502 retries the same host, which stays up.       |
+| `BE-PHOST-022` | `Piped.*`                           | When the last Piped is unreachable too, the error is `unreachable` and names that URL.                                 |
+| `BE-PHOST-023` | `GET /api/v1/stream/:token`         | A token from a phone that handed over plays from the current phone's :8443 proxy, with the key.                        |
+| `BE-PHOST-024` | `pipedRelayUrl`                     | Only Funnel `:8443` urls with `host=` are rewritten; to env's proxy with no phone; `PIPED_LOCAL_PROXY_URL` env only.   |
+| `BE-PHOST-025` | `GET /api/v1/stream/:token`         | An unreachable phone is marked down, the stream refreshed from the next Piped, and the fresh url plays.                |
+| `BE-PHOST-026` | `GET /api/v1/stream/:token`         | A host-down 502 from the proxy recovers the same way; a token with nothing to refresh gets 502, not 500.               |
+
 ---
 
 ## 7. App Routes & Image Proxy

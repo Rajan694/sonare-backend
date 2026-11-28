@@ -397,3 +397,32 @@ export const aiUsageDaily = pgTable(
     pk: primaryKey({ columns: [t.day, t.providerId, t.feature] }),
   }),
 );
+
+// --- Piped hosts (services/pipedHosts): phones running Piped behind their own Funnel URL.
+
+/**
+ * A phone running sonare-hostd, keyed on the UUID it generated at setup (its Tailscale name can
+ * change). It reports itself with signed register/claim/release requests, only when its state
+ * changes. `role`: active (the one Piped traffic goes to) | standby (used when the active one is
+ * down) | released (not hosting). `epoch` is the claim counter the backend assigned at its last
+ * claim; `lastTs` the newest request timestamp (Unix ms) accepted from it, for replay protection.
+ * `status`/`failures`/`retryAt` are what the backend's own health checks found.
+ */
+export const pipedHosts = pgTable('piped_hosts', {
+  deviceUuid: uuid('device_uuid').primaryKey(),
+  name: text('name').notNull(),
+  apiUrl: text('api_url').notNull(),
+  role: text('role').default('standby').notNull(),
+  priority: integer('priority').default(100).notNull(),
+  epoch: integer('epoch').default(0).notNull(),
+  lastTs: bigint('last_ts', { mode: 'number' }).default(0).notNull(),
+  version: text('version'),
+  /** wifi | mobile | unknown */
+  network: text('network').default('unknown').notNull(),
+  metered: boolean('metered').default(false).notNull(),
+  /** ok | down | unknown */
+  status: text('status').default('unknown').notNull(),
+  failures: integer('failures').default(0).notNull(),
+  retryAt: timestamp('retry_at'),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});

@@ -19,6 +19,7 @@ import { parseQuery, queryInt } from '../validation.js';
 import { db, sql } from '../db/index.js';
 import { artistFollows } from '../db/schema.js';
 import { rememberCatalogItem } from '../services/catalogMeta.js';
+import { currentPipedHost } from '../services/settings.js';
 
 // Catalog: health, search, trending, genres, albums, artists and YouTube playlists.
 export const catalogRouter = Router();
@@ -94,6 +95,8 @@ catalogRouter.get('/healthz', async (req, res) => {
     db: dbUp ? 'up' : 'down',
     redis: isRedisAvailable() ? 'up' : 'down',
     piped: pipedUp ? 'up' : 'down',
+    // The phone Piped traffic goes to, or 'env' (PIPED_API_URL) / 'pin' (the admin's saved URL).
+    pipedHost: currentPipedHost(),
   });
 });
 

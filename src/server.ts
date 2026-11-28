@@ -8,13 +8,16 @@ import { loadSettings, pipedApiUrl } from './services/settings.js';
 import { loadAiProviders, seedAiProvidersFromEnv } from './services/ai/providers.js';
 import { startAiHealthChecks } from './services/ai/health.js';
 import { startTitlesWorker } from './services/ai/titles.js';
+import { flushPipedHostWrites, loadPipedHosts, startPipedHostChecks } from './services/pipedHosts.js';
 
 const start = async () => {
   await verifyDatabase();
   await loadSettings();
+  await loadPipedHosts();
   await loadAiProviders();
   await seedAiProvidersFromEnv();
   startAiHealthChecks();
+  startPipedHostChecks();
   startTitlesWorker();
   startTelemetry();
   const app = createApp();
@@ -29,8 +32,8 @@ const start = async () => {
     logger.info('Shutting down...');
     server.close(() => {
       logger.info('HTTP server closed');
-      // Write out the request and error logs still buffered.
-      void flushTelemetry().finally(() => process.exit(0));
+      // Write out the request and error logs still buffered, and any Piped host health change.
+      void Promise.allSettled([flushTelemetry(), flushPipedHostWrites()]).finally(() => process.exit(0));
     });
 
     // Force close if lingering

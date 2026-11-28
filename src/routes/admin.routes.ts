@@ -12,6 +12,7 @@ import { createRateLimiter } from '../middleware/rateLimit.js';
 import { Piped } from '../upstream/piped.js';
 import { parseBody } from '../validation.js';
 import { adminAiRouter, aiUsageHandler } from './adminAi.routes.js';
+import { adminPipedHostsRouter } from './adminPipedHosts.routes.js';
 import { percentileFromHist } from '../services/telemetry.js';
 import {
   pipedApiUrl,
@@ -92,6 +93,8 @@ adminRouter.use(requireAdmin);
 // AI providers (adminAi.routes.ts); their usage is with the other analytics below.
 adminRouter.use('/ai', adminAiRouter);
 adminRouter.get('/analytics/ai', aiUsageHandler);
+// The phones hosting Piped (adminPipedHosts.routes.ts).
+adminRouter.use('/piped-hosts', adminPipedHostsRouter);
 
 // ---- Settings ----
 

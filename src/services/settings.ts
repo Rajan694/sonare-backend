@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { config } from '../config.js';
 import { redis, isRedisAvailable } from './cache.js';
 import { logger } from '../logger.js';
+import { pipedHostCandidates, type PipedHost } from './pipedHosts.js';
 
 const PIPED_API_URL_KEY = 'piped_api_url';
 const YOUTUBE_CLIENTS_KEY = 'youtube_clients';
@@ -54,10 +55,34 @@ export const loadSettings = async (): Promise<void> => {
   );
 };
 
-/** Get the Piped API URL: DB value if set, else the config value. */
-export const pipedApiUrl = (): string => {
+/** One Piped the backend may call: the admin's pin, a registered phone, or env PIPED_API_URL. */
+export interface PipedTarget {
+  url: string;
+  source: 'pin' | 'host' | 'env';
+  host: PipedHost | null;
+}
+
+/**
+ * Where Piped traffic goes, best first. A URL saved on the admin page is an explicit pin and
+ * the only target. Otherwise: the healthy active phone, healthy standby phones (unmetered
+ * before metered, then by priority), and last env PIPED_API_URL (the laptop's Funnel).
+ */
+export const pipedTargets = (): PipedTarget[] => {
   const saved = settingsCache.get(PIPED_API_URL_KEY)?.value;
-  return saved ?? config.PIPED_API_URL;
+  if (saved) return [{ url: saved, source: 'pin', host: null }];
+  return [
+    ...pipedHostCandidates().map((host): PipedTarget => ({ url: host.apiUrl, source: 'host', host })),
+    { url: config.PIPED_API_URL, source: 'env', host: null },
+  ];
+};
+
+/** The Piped API URL in use now (the first of pipedTargets). */
+export const pipedApiUrl = (): string => pipedTargets()[0].url;
+
+/** Which Piped is in use, for /healthz and the admin page: a phone, the admin's pin, or env. */
+export const currentPipedHost = (): { uuid: string; name: string } | 'pin' | 'env' => {
+  const [target] = pipedTargets();
+  return target.host ? { uuid: target.host.deviceUuid, name: target.host.name } : (target.source as 'pin' | 'env');
 };
 
 /** Get the saved Piped API URL (may be null if not set). */

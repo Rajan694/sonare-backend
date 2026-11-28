@@ -1,6 +1,8 @@
 import { request, type Dispatcher } from 'undici';
 import { config } from '../config.js';
-import { pipedApiUrl } from '../services/settings.js';
+import { pipedApiUrl, pipedTargets } from '../services/settings.js';
+import { markPipedHostDown } from '../services/pipedHosts.js';
+import { pipedDispatcher, saysHostDown, unreachableCode } from './pipedNet.js';
 import * as T from './piped.types.js';
 
 /**
@@ -39,6 +41,43 @@ export const pipedMediaUrl = (url: string): string => {
   }
 };
 
+/**
+ * The proxy of a Piped published with Tailscale Funnel: the same host on :8443 (funnel.sh,
+ * sonare-hostd). Null for anything else (local http, a public instance), whose proxy can't be told.
+ */
+export const pipedProxyOrigin = (apiUrl: string): string | null => {
+  try {
+    const u = new URL(apiUrl);
+    return u.protocol === 'https:' && !u.port && u.hostname.endsWith('.ts.net') ? `https://${u.hostname}:8443` : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Where the stream relay fetches a stream url now. A Piped proxy url behind Funnel
+ * (`https://<host>.ts.net:8443/...&host=<googlevideo>`) doesn't depend on the Piped that made it,
+ * so it goes to the current Piped's proxy: a token signed while another phone was active still
+ * plays after a failover, and no cache needs clearing. Then pipedMediaUrl, unless the current
+ * Piped is a phone (PIPED_LOCAL_PROXY_URL is the laptop's own proxy).
+ */
+export const pipedRelayUrl = (url: string): string => {
+  const [target] = pipedTargets();
+  const origin = pipedProxyOrigin(target.url);
+  let out = url;
+  try {
+    const media = new URL(url);
+    const fromFunnel = media.protocol === 'https:' && media.port === '8443' && media.hostname.endsWith('.ts.net');
+    if (origin && fromFunnel && media.searchParams.has('host') && media.origin !== origin) {
+      media.host = new URL(origin).host;
+      out = media.toString();
+    }
+  } catch {
+    return url;
+  }
+  return target.host ? out : pipedMediaUrl(out);
+};
+
 export class UpstreamError extends Error {
   public status: number;
   /** Piped itself could not be reached, as opposed to answering this one request with an error. */
@@ -51,24 +90,9 @@ export class UpstreamError extends Error {
   }
 }
 
-// Nothing listening, or the host is gone. A slow answer (headers/body timeout) is a problem
-// with one request - a long extraction - not an outage.
-const UNREACHABLE_CODES = new Set([
-  'ECONNREFUSED',
-  'ECONNRESET',
-  'ENOTFOUND',
-  'EAI_AGAIN',
-  'EHOSTUNREACH',
-  'ENETUNREACH',
-  'UND_ERR_CONNECT_TIMEOUT',
-  'UND_ERR_SOCKET',
-]);
-
-const networkError = (e: unknown): UpstreamError => {
-  const code = (e as { code?: unknown } | null)?.code;
-  if (typeof code === 'string' && UNREACHABLE_CODES.has(code)) {
-    return new UpstreamError(`Piped is unreachable at ${pipedApiUrl()} (${code})`, 502, true);
-  }
+const networkError = (e: unknown, base: string): UpstreamError => {
+  const code = unreachableCode(e);
+  if (code) return new UpstreamError(`Piped is unreachable at ${base} (${code})`, 502, true);
   return new UpstreamError(`Piped network error: ${e instanceof Error ? e.message : String(e)}`, 502);
 };
 
@@ -81,52 +105,62 @@ const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
+/**
+ * One Piped API call, tried twice. A phone that can't be reached, or whose gate says the Piped
+ * behind it is down, is marked down and the second try goes to the next target (pipedTargets);
+ * any other 5xx or network error is tried again on the same one.
+ */
 const fetchPiped = async <TRes>(
   path: string,
   options: { method?: Dispatcher.HttpMethod; query?: Record<string, string | number> } = {},
 ): Promise<TRes> => {
-  const url = new URL(path, pipedApiUrl());
-  if (options.query) {
-    for (const [key, val] of Object.entries(options.query)) {
-      if (val !== undefined && val !== null && val !== '') {
-        url.searchParams.set(key, String(val));
+  const targets = pipedTargets();
+  let index = 0;
+  const nextTarget = (reason: string) => {
+    const host = targets[index].host;
+    if (!host) return;
+    markPipedHostDown(host.deviceUuid, reason);
+    index = Math.min(index + 1, targets.length - 1);
+  };
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const base = targets[index].url;
+    const url = new URL(path, base);
+    if (options.query) {
+      for (const [key, val] of Object.entries(options.query)) {
+        if (val !== undefined && val !== null && val !== '') {
+          url.searchParams.set(key, String(val));
+        }
       }
     }
-  }
 
-  let attempt = 0;
-  while (attempt < 2) {
     try {
-      const { statusCode, body } = await request(url, {
+      const { statusCode, headers, body } = await request(url, {
         method: options.method || 'GET',
         headers: {
           Accept: 'application/json',
           'User-Agent': 'Sonare/1.0',
-          ...pipedAuthHeaders(url),
+          ...pipedAuthHeaders(url, base),
         },
         bodyTimeout: 5000,
         headersTimeout: 5000,
+        dispatcher: pipedDispatcher(),
       });
 
       if (statusCode >= 200 && statusCode < 300) {
         return (await body.json()) as TRes;
       }
 
-      if (statusCode >= 500 && attempt === 0) {
-        attempt++;
-        await body.dump();
-        continue;
-      }
-
       await body.dump();
+      if (saysHostDown(statusCode, headers)) nextTarget(`Piped behind the gate is down (${statusCode})`);
+      if (statusCode >= 500 && attempt === 0) continue;
       throw new UpstreamError(`Piped returned ${statusCode} for ${path}`, 502);
     } catch (e) {
       if (e instanceof UpstreamError) throw e;
-      if (attempt === 0) {
-        attempt++;
-        continue;
-      }
-      throw networkError(e);
+      const code = unreachableCode(e);
+      if (code) nextTarget(code);
+      if (attempt === 0) continue;
+      throw networkError(e, base);
     }
   }
   throw new UpstreamError('Unreachable', 502);
@@ -210,7 +244,7 @@ export const Piped = {
           attempt++;
           continue;
         }
-        throw networkError(e);
+        throw networkError(e, baseUrl);
       }
     }
     throw new UpstreamError('Unreachable', 502);

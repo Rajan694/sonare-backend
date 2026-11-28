@@ -53,6 +53,8 @@ describe('Catalog & public endpoints', () => {
       db: 'up',
       redis: 'up',
       piped: 'up',
+      // No phone registered: env PIPED_API_URL.
+      pipedHost: 'env',
     });
   });
 

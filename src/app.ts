@@ -12,6 +12,7 @@ import { lyricsRouter } from './routes/lyrics.routes.js';
 import { releasesRouter } from './routes/releases.routes.js';
 import { appConfigRouter } from './routes/appConfig.routes.js';
 import { aiRouter } from './routes/ai.routes.js';
+import { pipedHostsRouter } from './routes/pipedHosts.routes.js';
 import { requestLogger } from './services/telemetry.js';
 import { optionalAuth } from './middleware/auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -82,6 +83,7 @@ export const createApp = () => {
   v1.use('/me', meRouter);
   v1.use('/admin', adminRouter);
   v1.use('/client-errors', clientErrorsRouter);
+  v1.use('/piped-hosts', pipedHostsRouter);
   v1.use(catalogRouter);
   v1.use(mediaRouter);
   v1.use(lyricsRouter);

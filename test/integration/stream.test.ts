@@ -1,10 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
 import { MockAgent, getGlobalDispatcher, setGlobalDispatcher, type Dispatcher } from 'undici';
 import { samplePipedStream, isLocalTestHost } from '../factories.js';
 import { signStreamToken } from '../../src/services/token.js';
 import type { PipedStream } from '../../src/upstream/piped.types.js';
+import { config } from '../../src/config.js';
+import { pipedRelayUrl } from '../../src/upstream/piped.js';
+import { getPipedHost } from '../../src/services/pipedHosts.js';
+import { PHONE_A, PHONE_B, refused, resetPipedHosts, seedPhone, seedPipedHosts } from '../pipedHostFakes.js';
 
 describe('Stream relay & stream tokens', () => {
   const app = createApp();
@@ -316,5 +320,138 @@ describe('Stream: unsatisfiable ranges', () => {
 
     expect(res.status).toBe(416);
     expect(res.headers['content-range']).toBe('bytes */5000');
+  });
+});
+
+// Phones hosting Piped (services/pipedHosts.ts): stream urls name the proxy of the phone that
+// extracted them, https://<phone>:8443/...&host=<googlevideo>. The relay sends them to the
+// current Piped's proxy, and gets past a phone that went away.
+describe('Stream relay: Piped hosts', () => {
+  const app = createApp();
+  let mockAgent: MockAgent;
+  let originalDispatcher: Dispatcher;
+  const savedKey = config.PIPED_KEY;
+  const savedEnv = config.PIPED_API_URL;
+  const savedLocal = config.PIPED_LOCAL_PROXY_URL;
+
+  const proxyOf = (apiUrl: string) => `${apiUrl}:8443`;
+  // The relay remembers a refreshed url per token url, so each case has its own.
+  const pathFor = (id: string) => `/videoplayback?id=${id}&host=rr1---sn-abc.googlevideo.com`;
+  const path = pathFor('9');
+  const fromA = `${proxyOf(PHONE_A.api_url)}${path}`;
+  const audio = { headers: { 'content-type': 'audio/webm', 'content-range': 'bytes 0-3/4' } };
+
+  beforeEach(async () => {
+    config.PIPED_KEY = 'gate-key';
+    config.PIPED_LOCAL_PROXY_URL = undefined;
+    await resetPipedHosts();
+    originalDispatcher = getGlobalDispatcher();
+    mockAgent = new MockAgent();
+    mockAgent.disableNetConnect();
+    mockAgent.enableNetConnect(isLocalTestHost);
+    setGlobalDispatcher(mockAgent);
+  });
+
+  afterEach(async () => {
+    config.PIPED_KEY = savedKey;
+    config.PIPED_API_URL = savedEnv;
+    config.PIPED_LOCAL_PROXY_URL = savedLocal;
+    await mockAgent.close();
+    setGlobalDispatcher(originalDispatcher);
+  });
+  afterAll(resetPipedHosts);
+
+  it("BE-PHOST-023: a token from a phone that handed over plays from the current phone's proxy, with the key", async () => {
+    await seedPipedHosts([
+      seedPhone(PHONE_A, { role: 'released', epoch: 1 }),
+      seedPhone(PHONE_B, { role: 'active', epoch: 2 }),
+    ]);
+    let key: unknown;
+    mockAgent
+      .get(proxyOf(PHONE_B.api_url))
+      .intercept({ path, method: 'GET' })
+      .reply(
+        206,
+        (opts) => {
+          key = (opts.headers as Record<string, string>)['X-Sonare-Key'];
+          return 'abcd';
+        },
+        audio,
+      );
+    // No interceptor for A's proxy: going there would fail the request.
+    const res = await request(app)
+      .get(`/api/v1/stream/${signStreamToken(fromA)}`)
+      .set('Range', 'bytes=0-3');
+    expect(res.status).toBe(206);
+    expect(key).toBe('gate-key');
+  });
+
+  it("BE-PHOST-024: only Funnel proxy urls are rewritten, to the env laptop's proxy when no phone is up", async () => {
+    // No phones: env PIPED_API_URL, here the laptop's Funnel, is the current Piped.
+    config.PIPED_API_URL = 'https://sonare-piped.tailb61775.ts.net';
+    expect(pipedRelayUrl(fromA)).toBe(`https://sonare-piped.tailb61775.ts.net:8443${path}`);
+    const google = 'https://rr1---sn-abc.googlevideo.com/videoplayback?id=2';
+    expect(pipedRelayUrl(google)).toBe(google);
+    const noHostParam = `${proxyOf(PHONE_A.api_url)}/videoplayback?id=9`;
+    expect(pipedRelayUrl(noHostParam)).toBe(noHostParam);
+    const publicPiped = `https://proxy.example.com:8443${path}`;
+    expect(pipedRelayUrl(publicPiped)).toBe(publicPiped);
+    expect(pipedRelayUrl('not a url')).toBe('not a url');
+
+    // A local env Piped has no telling proxy origin; PIPED_LOCAL_PROXY_URL still applies to it...
+    config.PIPED_API_URL = 'http://localhost:8090';
+    config.PIPED_LOCAL_PROXY_URL = 'http://localhost:8091';
+    expect(pipedRelayUrl(fromA)).toBe(`http://localhost:8091${path}`);
+    // ...but not to a phone's proxy.
+    await seedPipedHosts([seedPhone(PHONE_B, { role: 'active', epoch: 1 })]);
+    expect(pipedRelayUrl(fromA)).toBe(`${proxyOf(PHONE_B.api_url)}${path}`);
+  });
+
+  it('BE-PHOST-025: an unreachable phone is marked down and the relay plays a fresh url from the next Piped', async () => {
+    await seedPipedHosts([seedPhone(PHONE_A, { role: 'active', epoch: 1 })]);
+    const gone = pathFor('25');
+    mockAgent.get(proxyOf(PHONE_A.api_url)).intercept({ path: gone, method: 'GET' }).replyWithError(refused());
+    const fresh = samplePipedStream('hostGone1');
+    fresh.audioStreams[0].url = 'https://googlevideo-fresh.mock/audio/fresh.opus';
+    mockAgent.get('http://localhost:8090').intercept({ path: '/streams/hostGone1', method: 'GET' }).reply(200, fresh);
+    mockAgent
+      .get('https://googlevideo-fresh.mock')
+      .intercept({ path: '/audio/fresh.opus', method: 'GET' })
+      .reply(200, Buffer.alloc(100), { headers: { 'content-type': 'audio/webm', 'content-length': '100' } });
+
+    const token = signStreamToken(`${proxyOf(PHONE_A.api_url)}${gone}`, 3600_000, { vid: 'hostGone1', itag: 251 });
+    const res = await request(app).get(`/api/v1/stream/${token}`);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('audio/webm');
+    expect(getPipedHost(PHONE_A.uuid)?.status).toBe('down');
+  });
+
+  it('BE-PHOST-026: a host-down 502 from the proxy is handled the same way; with nothing to refresh, 502 not 500', async () => {
+    await seedPipedHosts([seedPhone(PHONE_A, { role: 'active', epoch: 1 })]);
+    const down = pathFor('26');
+    mockAgent
+      .get(proxyOf(PHONE_A.api_url))
+      .intercept({ path: down, method: 'GET' })
+      .reply(502, 'proxy down', { headers: { 'x-sonare-host-down': '1' } });
+    const fresh = samplePipedStream('hostGone2');
+    fresh.audioStreams[0].url = 'https://googlevideo-fresh.mock/audio/fresh2.opus';
+    mockAgent.get('http://localhost:8090').intercept({ path: '/streams/hostGone2', method: 'GET' }).reply(200, fresh);
+    mockAgent
+      .get('https://googlevideo-fresh.mock')
+      .intercept({ path: '/audio/fresh2.opus', method: 'GET' })
+      .reply(206, 'abcd', audio);
+    const token = signStreamToken(`${proxyOf(PHONE_A.api_url)}${down}`, 3600_000, { vid: 'hostGone2', itag: 251 });
+    const res = await request(app).get(`/api/v1/stream/${token}`).set('Range', 'bytes=0-3');
+    expect(res.status).toBe(206);
+    expect(getPipedHost(PHONE_A.uuid)?.status).toBe('down');
+
+    // An old token without a video id can't be refreshed: a clear 502, not a 500.
+    await seedPipedHosts([seedPhone(PHONE_B, { role: 'standby', priority: 1 })]);
+    const bare26 = pathFor('26-bare');
+    mockAgent.get(proxyOf(PHONE_B.api_url)).intercept({ path: bare26, method: 'GET' }).replyWithError(refused());
+    const bare = await request(app).get(`/api/v1/stream/${signStreamToken(`${proxyOf(PHONE_A.api_url)}${bare26}`)}`);
+    expect(bare.status).toBe(502);
+    expect(bare.body.error.code).toBe('UPSTREAM_UNAVAILABLE');
+    expect(getPipedHost(PHONE_B.uuid)?.status).toBe('down');
   });
 });

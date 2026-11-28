@@ -20,6 +20,13 @@ const envSchema = z.object({
   // Piped on this machine, published through Funnel: its stream urls name the public proxy
   // (PROXY_PART), which this machine may not resolve. The relay fetches them here instead.
   PIPED_LOCAL_PROXY_URL: z.string().url().optional(),
+  // Phones hosting Piped (services/pipedHosts) each publish https://sonare-host-<name>.<tailnet>;
+  // a register/claim naming any other URL is refused, so a leaked PIPED_KEY can't point the
+  // backend at someone else's server.
+  PIPED_HOSTS_TAILNET: z
+    .string()
+    .regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/, 'PIPED_HOSTS_TAILNET must be a DNS name like tailb61775.ts.net')
+    .default('tailb61775.ts.net'),
   LRCLIB_BASE: z.string().url().default('https://lrclib.net'),
   LRCLIB_USER_AGENT: z.string().default('Sonare/1.0'),
   JWT_SECRET: z.string().default(DEV_JWT_SECRET),

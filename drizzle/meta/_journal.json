@@ -127,6 +127,13 @@
       "when": 1792651091690,
       "tag": "0017_analytics_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795879141685,
+      "tag": "0018_piped_hosts",
+      "breakpoints": true
     }
   ]
 }
