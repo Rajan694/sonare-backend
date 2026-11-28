@@ -34,6 +34,8 @@ export default defineConfig({
       // Nor reach a real AI provider: tests add their own with a stubbed fetch.
       OPENROUTER_API_KEY: '',
       GEMINI_API_KEY: '',
+      // Nor send the real Piped key anywhere: tests that need one set config.PIPED_KEY themselves.
+      PIPED_KEY: '',
       REDIS_URL: 'redis://127.0.0.1:6379/15',
       JWT_SECRET: 'test_secret_for_vitest_runner_sonare',
       PORT: '3099',
