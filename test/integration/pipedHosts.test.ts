@@ -21,7 +21,13 @@ import {
   signPipedHostRequest,
   verifyPipedHostSignature,
 } from '../../src/services/pipedHosts.js';
-import { currentPipedHost, pipedApiUrl, pipedTargets, setPipedApiUrl } from '../../src/services/settings.js';
+import {
+  NO_PIPED_URL,
+  currentPipedHost,
+  pipedApiUrl,
+  pipedTargets,
+  setPipedApiUrl,
+} from '../../src/services/settings.js';
 import { createAdminUser, createUser, isLocalTestHost } from '../factories.js';
 import {
   HOST_KEY,
@@ -352,6 +358,29 @@ describe('Piped hosts: choosing one', () => {
     expect(pipedTargets()).toEqual([{ url: ENV_URL, source: 'env', host: null }]);
     expect(currentPipedHost()).toBe('env');
     expect(pipedHostForUrl('not a url')).toBeUndefined();
+  });
+
+  it('BE-PHOST-032: PIPED_API_URL off (phones only): healthy phones, then phones marked down, else none', async () => {
+    const saved = config.PIPED_API_URL;
+    config.PIPED_API_URL = 'off';
+    try {
+      expect(pipedTargets()).toEqual([{ url: NO_PIPED_URL, source: 'none', host: null }]);
+      expect(currentPipedHost()).toBe('none');
+
+      await seedPipedHosts([
+        seedPhone(PHONE_A, { role: 'active', status: 'down' }),
+        seedPhone(PHONE_B, { role: 'standby', priority: 5 }),
+        seedPhone(PHONE_C, { role: 'released' }),
+      ]);
+      expect(pipedTargets().map((t) => t.url)).toEqual([PHONE_B.api_url, PHONE_A.api_url]);
+      expect(currentPipedHost()).toEqual({ uuid: PHONE_B.uuid, name: PHONE_B.name });
+
+      // Every phone down: still tried, the active one first, and never a released one.
+      markPipedHostDown(PHONE_B.uuid, 'ECONNREFUSED');
+      expect(pipedTargets().map((t) => t.url)).toEqual([PHONE_A.api_url, PHONE_B.api_url]);
+    } finally {
+      config.PIPED_API_URL = saved;
+    }
   });
 });
 

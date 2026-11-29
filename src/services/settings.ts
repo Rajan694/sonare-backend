@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { config } from '../config.js';
 import { redis, isRedisAvailable } from './cache.js';
 import { logger } from '../logger.js';
-import { pipedHostCandidates, type PipedHost } from './pipedHosts.js';
+import { pipedHostCandidates, pipedHostLastResort, type PipedHost } from './pipedHosts.js';
 
 const PIPED_API_URL_KEY = 'piped_api_url';
 const YOUTUBE_CLIENTS_KEY = 'youtube_clients';
@@ -55,34 +55,46 @@ export const loadSettings = async (): Promise<void> => {
   );
 };
 
-/** One Piped the backend may call: the admin's pin, a registered phone, or env PIPED_API_URL. */
+/**
+ * One Piped the backend may call: the admin's pin, a registered phone, env PIPED_API_URL, or
+ * `none` (PIPED_API_URL is 'off' and no phone is registered), whose URL never resolves, so a call
+ * fails at once as Piped unavailable.
+ */
 export interface PipedTarget {
   url: string;
-  source: 'pin' | 'host' | 'env';
+  source: 'pin' | 'host' | 'env' | 'none';
   host: PipedHost | null;
 }
+
+/** Unresolvable by design (RFC 6761 .invalid): requests to it fail as unreachable. */
+export const NO_PIPED_URL = 'http://no-piped-host.invalid';
 
 /**
  * Where Piped traffic goes, best first. A URL saved on the admin page is an explicit pin and
  * the only target. Otherwise: the healthy active phone, healthy standby phones (unmetered
- * before metered, then by priority), and last env PIPED_API_URL (the laptop's Funnel).
+ * before metered, then by priority), then env PIPED_API_URL. With PIPED_API_URL 'off' (phones
+ * only) the phones marked down come last instead, and with no phone at all the only target is
+ * `none`.
  */
 export const pipedTargets = (): PipedTarget[] => {
   const saved = settingsCache.get(PIPED_API_URL_KEY)?.value;
   if (saved) return [{ url: saved, source: 'pin', host: null }];
-  return [
-    ...pipedHostCandidates().map((host): PipedTarget => ({ url: host.apiUrl, source: 'host', host })),
-    { url: config.PIPED_API_URL, source: 'env', host: null },
-  ];
+  const phone = (host: PipedHost): PipedTarget => ({ url: host.apiUrl, source: 'host', host });
+  const healthy = pipedHostCandidates().map(phone);
+  if (config.PIPED_API_URL !== 'off') return [...healthy, { url: config.PIPED_API_URL, source: 'env', host: null }];
+  const all = [...healthy, ...pipedHostLastResort().map(phone)];
+  return all.length > 0 ? all : [{ url: NO_PIPED_URL, source: 'none', host: null }];
 };
 
 /** The Piped API URL in use now (the first of pipedTargets). */
 export const pipedApiUrl = (): string => pipedTargets()[0].url;
 
-/** Which Piped is in use, for /healthz and the admin page: a phone, the admin's pin, or env. */
-export const currentPipedHost = (): { uuid: string; name: string } | 'pin' | 'env' => {
+/** Which Piped is in use, for /healthz and the admin page: a phone, the admin's pin, env, or none. */
+export const currentPipedHost = (): { uuid: string; name: string } | 'pin' | 'env' | 'none' => {
   const [target] = pipedTargets();
-  return target.host ? { uuid: target.host.deviceUuid, name: target.host.name } : (target.source as 'pin' | 'env');
+  return target.host
+    ? { uuid: target.host.deviceUuid, name: target.host.name }
+    : (target.source as 'pin' | 'env' | 'none');
 };
 
 /** Get the saved Piped API URL (may be null if not set). */

@@ -100,6 +100,21 @@ export const pipedHostCandidates = (): PipedHost[] => {
   return [...active, ...standby];
 };
 
+/**
+ * Phones with a role that are marked down, active first, then by priority: the last resort when
+ * PIPED_API_URL is 'off'. A phone that just came back then gets traffic before a check notices.
+ */
+export const pipedHostLastResort = (): PipedHost[] =>
+  hosts
+    .filter((h) => (h.role === 'active' || h.role === 'standby') && !healthy(h))
+    .sort(
+      (a, b) =>
+        Number(b.role === 'active') - Number(a.role === 'active') ||
+        a.priority - b.priority ||
+        b.epoch - a.epoch ||
+        a.deviceUuid.localeCompare(b.deviceUuid),
+    );
+
 // ---- Health
 
 const CHECK_TICK_MS = 60_000;

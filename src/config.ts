@@ -13,7 +13,9 @@ const optionalSecret = z.preprocess(
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().default(3010),
-  PIPED_API_URL: z.string().url().default('http://localhost:8090'),
+  // The fallback Piped after the registered phones. 'off' means phones only: when none is
+  // healthy, the ones marked down are tried, and with no phone at all Piped is unavailable.
+  PIPED_API_URL: z.union([z.literal('off'), z.string().url()]).default('http://localhost:8090'),
   // Shared secret for a Piped reached over the internet (Tailscale Funnel): sent as
   // X-Sonare-Key to the Piped host, whose gate in sonare-piped-backend rejects requests without it.
   PIPED_KEY: z.string().optional(),
