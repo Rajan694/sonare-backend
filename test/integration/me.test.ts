@@ -21,8 +21,9 @@ import {
   playlistTracks,
   playlists,
   users,
+  activityDaily,
 } from '../../src/db/schema.js';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { MockAgent, getGlobalDispatcher, setGlobalDispatcher, type Dispatcher } from 'undici';
 import { isRedisAvailable, redis } from '../../src/services/cache.js';
 
@@ -2254,5 +2255,28 @@ describe('Me: not played lately', () => {
     const res = await request(app).get('/api/v1/me/saved-playlists');
     expect(res.status).toBe(401);
     expect(res.body.error.code).toBe('UNAUTHORIZED');
+  });
+
+  it('BE-ME-074: GET /api/v1/me/app-usage says whether the account was used from an app', async () => {
+    const { user, token } = await createUser();
+    const other = await createUser();
+    const usage = async () =>
+      (await request(app).get('/api/v1/me/app-usage').set('Authorization', `Bearer ${token}`)).body.usesApp;
+    try {
+      // Web use, and another account's app use, don't count.
+      await db.insert(activityDaily).values([
+        { day: '2026-11-01', actor: user.id, kind: 'user', client: 'web' },
+        { day: '2026-11-01', actor: other.user.id, kind: 'user', client: 'mobile' },
+      ]);
+      expect(await usage()).toBe(false);
+
+      await db.insert(activityDaily).values({ day: '2026-11-02', actor: user.id, kind: 'user', client: 'windows' });
+      expect(await usage()).toBe(true);
+
+      const res = await request(app).get('/api/v1/me/app-usage');
+      expect(res.status).toBe(401);
+    } finally {
+      await db.delete(activityDaily).where(inArray(activityDaily.actor, [user.id, other.user.id]));
+    }
   });
 });

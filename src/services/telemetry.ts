@@ -13,6 +13,8 @@ import { prunePlayHistory } from './playHistory.js';
 
 export const CLIENTS = ['web', 'linux', 'windows', 'mobile'] as const;
 export type ClientName = (typeof CLIENTS)[number];
+/** The installed apps (Android, Linux and Windows), as opposed to the web build. */
+export const APP_CLIENTS: ClientName[] = ['mobile', 'linux', 'windows'];
 export type ErrorSource = 'backend' | ClientName;
 
 // UUID v1–v5 and v7: 8-4-4-4-12 hex with the right version nibble. We accept any version,

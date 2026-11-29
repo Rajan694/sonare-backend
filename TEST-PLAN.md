@@ -245,6 +245,7 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-ME-071`       | `GET /api/v1/me/saved-playlists`                        | Orders playlists newest first and excludes another user's saved playlists.                              |
 | `BE-ME-072`       | `GET /api/v1/me/saved-playlists`                        | Falls back to placeholder playlist object when Piped is unreachable and row has no meta.                |
 | `BE-ME-073`       | `GET /api/v1/me/saved-playlists`                        | Returns 401 UNAUTHORIZED when no token is provided.                                                     |
+| `BE-ME-074`       | `GET /api/v1/me/app-usage`                              | True once the account was used from an app (not web, not other accounts); 401 without a token.          |
 | `BE-ME-EXTRA-001` | `GET /api/v1/me/playlists/:id`                          | Returns 404 for missing playlist.                                                                       |
 | `BE-ME-EXTRA-002` | `PATCH /api/v1/me/playlists/:id`                        | Returns 404 when attempting to edit another user's playlist.                                            |
 | `BE-ME-EXTRA-003` | `DELETE /api/v1/me/playlists/:id`                       | Returns 200 idempotently when playlist is not found.                                                    |

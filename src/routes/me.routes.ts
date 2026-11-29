@@ -10,7 +10,9 @@ import {
   playlistTracks,
   userSettings,
   playerState,
+  activityDaily,
 } from '../db/schema.js';
+import { APP_CLIENTS } from '../services/telemetry.js';
 import { eq, and, desc, asc, sql, gte, inArray, like, notLike } from 'drizzle-orm';
 import { forgetAuthUser, requireAuth } from '../middleware/auth.js';
 import bcrypt from 'bcrypt';
@@ -177,6 +179,19 @@ meRouter.get('/', async (req, res) => {
     return;
   }
   res.json(userResponse(user));
+});
+
+/**
+ * Whether this account has been used from one of the apps, going by the activity the request
+ * logger keeps (400 days). The web build stops suggesting the app to people who have it.
+ */
+meRouter.get('/app-usage', async (req, res) => {
+  const [row] = await db
+    .select({ client: activityDaily.client })
+    .from(activityDaily)
+    .where(and(eq(activityDaily.actor, req.user!.id), inArray(activityDaily.client, APP_CLIENTS)))
+    .limit(1);
+  res.json({ usesApp: row !== undefined });
 });
 
 const profileSchema = z.object({
