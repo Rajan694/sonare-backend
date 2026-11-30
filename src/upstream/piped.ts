@@ -1,7 +1,7 @@
 import { request, type Dispatcher } from 'undici';
 import { config } from '../config.js';
 import { pipedApiUrl, pipedTargets } from '../services/settings.js';
-import { markPipedHostDown } from '../services/pipedHosts.js';
+import { markPipedHostAnswered, markPipedHostAnsweredByUrl, markPipedHostDown } from '../services/pipedHosts.js';
 import { pipedDispatcher, saysHostDown, unreachableCode } from './pipedNet.js';
 import * as T from './piped.types.js';
 
@@ -148,6 +148,8 @@ const fetchPiped = async <TRes>(
       });
 
       if (statusCode >= 200 && statusCode < 300) {
+        const host = targets[index].host;
+        if (host) markPipedHostAnswered(host.deviceUuid);
         return (await body.json()) as TRes;
       }
 
@@ -231,6 +233,7 @@ export const Piped = {
         );
         await body.dump();
         if (statusCode >= 200 && statusCode < 300) {
+          markPipedHostAnsweredByUrl(baseUrl);
           return true;
         }
         if (statusCode >= 500 && attempt < attempts - 1) {

@@ -118,7 +118,8 @@ export const pipedHostLastResort = (): PipedHost[] =>
 // ---- Health
 
 const CHECK_TICK_MS = 60_000;
-const CHECK_TIMEOUT_MS = 5_000;
+/** Room for a Funnel relay to rebuild its tunnel to the phone (see PIPED_CONNECT_TIMEOUT_MS). */
+const CHECK_TIMEOUT_MS = 10_000;
 /** A down host is checked again after 1, 2, 4 then every 5 minutes. */
 const MAX_RETRY_MS = 5 * 60_000;
 
@@ -166,6 +167,25 @@ export const markPipedHostOk = (uuid: string, latencyMs: number | null = null): 
   if (h.status === 'ok' && h.failures === 0 && h.retryAt === null) return;
   if (h.status === 'down') logger.info({ host: h.name }, 'Piped host is back');
   patchHealth(uuid, { status: 'ok', failures: 0, retryAt: null });
+};
+
+/**
+ * A Piped request through a host marked down just worked, so it is back. Phones marked down still
+ * get traffic when PIPED_API_URL is off, and without this one that came back stayed "Piped down"
+ * on the admin page until its next check (up to 5 minutes) while songs played from it.
+ */
+export const markPipedHostAnswered = (uuid: string): void => {
+  const h = getPipedHost(uuid);
+  if (!h || h.status !== 'down') return;
+  const prev = checks.get(uuid);
+  checks.set(uuid, { lastCheckedAt: prev?.lastCheckedAt ?? null, latencyMs: prev?.latencyMs ?? null, lastError: null });
+  logger.info({ host: h.name }, 'Piped host is back (a request got through)');
+  patchHealth(uuid, { status: 'ok', failures: 0, retryAt: null });
+};
+
+export const markPipedHostAnsweredByUrl = (url: string): void => {
+  const h = pipedHostForUrl(url);
+  if (h) markPipedHostAnswered(h.deviceUuid);
 };
 
 export const markPipedHostDownByUrl = (url: string, reason: string): PipedHost | undefined => {

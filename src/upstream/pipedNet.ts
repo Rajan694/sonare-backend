@@ -3,8 +3,13 @@ import { Agent, getGlobalDispatcher, type Dispatcher } from 'undici';
 // Network plumbing for requests to a Piped host, shared by upstream/piped.ts (API calls and the
 // stream relay) and services/pipedHosts.ts (health checks). Kept apart so neither imports the other.
 
-/** A phone that went away (out of range, powered off) should fail fast, not after undici's 10 s. */
-export const PIPED_CONNECT_TIMEOUT_MS = 3_000;
+/**
+ * A phone that went away (out of range, powered off) should fail before undici's 10 s. Not much
+ * sooner, though: the connect includes TLS through a Funnel relay, and when the relay's tunnel to
+ * the phone has to be rebuilt, WireGuard retries its handshake after 5 s. At 3 s, one lost
+ * handshake packet failed every request for minutes while the phone was fine (2026-11-30).
+ */
+export const PIPED_CONNECT_TIMEOUT_MS = 8_000;
 
 const pipedAgent = new Agent({ connect: { timeout: PIPED_CONNECT_TIMEOUT_MS } });
 const defaultDispatcher = getGlobalDispatcher();

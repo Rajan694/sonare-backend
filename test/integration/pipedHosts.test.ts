@@ -28,6 +28,7 @@ import {
   pipedTargets,
   setPipedApiUrl,
 } from '../../src/services/settings.js';
+import { Piped } from '../../src/upstream/piped.js';
 import { createAdminUser, createUser, isLocalTestHost } from '../factories.js';
 import {
   HOST_KEY,
@@ -465,6 +466,32 @@ describe('Piped hosts: health checks', () => {
     expect(getPipedHost(PHONE_A.uuid)).toMatchObject({ failures: 1, retryAt: first.retryAt });
     // Unknown hosts are ignored.
     markPipedHostDown('99999999-9999-4999-8999-999999999999', 'x');
+  });
+
+  it('BE-PHOST-033: a request that gets through brings a phone marked down back at once', async () => {
+    const saved = config.PIPED_API_URL;
+    config.PIPED_API_URL = 'off';
+    try {
+      await seedPipedHosts([seedPhone(PHONE_A, { role: 'active' })]);
+      markPipedHostDown(PHONE_A.uuid, 'UND_ERR_CONNECT_TIMEOUT');
+      expect(getPipedHost(PHONE_A.uuid)).toMatchObject({ status: 'down', failures: 1 });
+
+      // Phones only: the phone marked down is still the last resort, and this time it answers.
+      agent.get(PHONE_A.api_url).intercept({ path: '/suggestions?query=abc', method: 'GET' }).reply(200, ['abc song']);
+      expect(await Piped.suggestions('abc')).toEqual(['abc song']);
+      expect(getPipedHost(PHONE_A.uuid)).toMatchObject({ status: 'ok', failures: 0, retryAt: null });
+      await flushPipedHostWrites();
+      const [row] = await db.select().from(pipedHosts).where(eq(pipedHosts.deviceUuid, PHONE_A.uuid));
+      expect(row).toMatchObject({ status: 'ok', failures: 0, retryAt: null });
+
+      // A Piped error that isn't the gate saying Piped is down leaves the health alone.
+      markPipedHostDown(PHONE_A.uuid, 'UND_ERR_CONNECT_TIMEOUT');
+      agent.get(PHONE_A.api_url).intercept({ path: '/suggestions?query=x', method: 'GET' }).reply(404, 'no').times(2);
+      await expect(Piped.suggestions('x')).rejects.toThrow('404');
+      expect(getPipedHost(PHONE_A.uuid)?.status).toBe('down');
+    } finally {
+      config.PIPED_API_URL = saved;
+    }
   });
 });
 

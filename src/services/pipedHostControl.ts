@@ -16,11 +16,12 @@ export const isPipedHostAction = (v: string): v is PipedHostControlAction =>
   (PIPED_HOST_ACTIONS as readonly string[]).includes(v);
 
 /**
- * How long to wait for the phone, in ms. Status answers in well under a second; check runs the
- * Piped checks and can take up to 3 minutes; connect, disconnect and update answer at once and
- * the page follows them by polling status. Mutable so the tests can shorten them.
+ * How long to wait for the phone, in ms. Status answers in well under a second once connected,
+ * but connecting can take several seconds while a Funnel relay rebuilds its tunnel to the phone;
+ * check runs the Piped checks and can take up to 3 minutes; connect, disconnect and update answer
+ * at once and the page follows them by polling status. Mutable so the tests can shorten them.
  */
-export const pipedHostControlTimeouts = { live: 6_000, check: 200_000, other: 15_000 };
+export const pipedHostControlTimeouts = { live: 12_000, check: 200_000, other: 15_000 };
 
 export const pipedHostActionTimeoutMs = (action: PipedHostControlAction): number =>
   action === 'check' ? pipedHostControlTimeouts.check : pipedHostControlTimeouts.other;

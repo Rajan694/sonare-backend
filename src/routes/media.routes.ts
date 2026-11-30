@@ -7,7 +7,7 @@ import { normalizeStreamToTrack, albumThumbFor, cdnImageUrl } from '../normalize
 import { directImageUrl, ytThumbUrl, type YtThumbName } from '../upstream/ytImages.js';
 import { pipedAuthHeaders, pipedRelayUrl } from '../upstream/piped.js';
 import { pipedDispatcher, saysHostDown, unreachableCode } from '../upstream/pipedNet.js';
-import { markPipedHostDownByUrl } from '../services/pipedHosts.js';
+import { markPipedHostAnsweredByUrl, markPipedHostDownByUrl } from '../services/pipedHosts.js';
 import { idHelpers } from '../ids.js';
 import { signStreamToken, verifyStreamToken } from '../services/token.js';
 import { placeholderPeaks, resamplePeaks, CANONICAL_BARS } from '../services/peaks.js';
@@ -335,6 +335,7 @@ mediaRouter.get('/stream/:token', async (req, res) => {
       markPipedHostDownByUrl(from, `Piped proxy behind the gate is down (${answer.statusCode})`);
       return null;
     }
+    if (answer.statusCode < 400) markPipedHostAnsweredByUrl(from);
     return answer;
   };
 
