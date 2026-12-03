@@ -9,7 +9,7 @@ to it under `/api/v1`; the response shapes are typed in `src/shared/apiTypes.ts`
 
 ## Requirements
 
-- Node 22 (`nvm use 22`)
+- Node 24 (`nvm use 24`)
 - Postgres 17 (16 works for development)
 - Redis 7 — optional at runtime: without it caching passes through and rate limits fail open
 - Piped running locally (`../sonare-piped-backend/runPiped.sh up`) — API on :8090, proxy on :8091
@@ -125,7 +125,7 @@ development database is never touched. Every test title starts with an id listed
 
 ## Production with Docker
 
-`Dockerfile` builds a slim Node 22 image that applies pending migrations and then starts
+`Dockerfile` builds a slim Node 24 image that applies pending migrations and then starts
 the server; `docker-compose.prod.yml` runs it next to Postgres 17 and Redis 7.
 
 ```bash
