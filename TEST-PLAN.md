@@ -390,6 +390,7 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-PHOST-030` | `POST …/:uuid/actions/:action`       | Unknown action 400, unknown phone 404, unreachable 502; the phone's 401 becomes 502; check waits 200 s, others 15 s.   |
 | `BE-PHOST-031` | `POST …/:uuid/actions/:action`       | 20 actions a minute per admin, then 429 RATE_LIMITED with Retry-After; `/live` is not limited.                         |
 | `BE-PHOST-032` | `pipedTargets` (PIPED_API_URL `off`) | Phones only: healthy phones, then phones marked down (active first, never released), and `none` with no phone.         |
+| `BE-PHOST-033` | `markPipedHostAnswered`              | A request that gets through clears a phone marked down at once (memory and row); a Piped 404 leaves it down.           |
 
 ---
 
