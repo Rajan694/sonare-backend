@@ -24,14 +24,14 @@ const release: GitHubRelease = {
   tag_name: 'v1.2.0',
   body: 'Synced lyrics in more scripts.\n',
   assets: [
-    asset(1, 'sonare-android-arm64.apk'),
+    asset(1, 'sonare-v1.2.0.apk'),
     asset(2, 'sonare-1.2.0-android-x86_64-emulator.apk'),
-    asset(3, 'sonare-linux-x64.AppImage'),
-    asset(4, 'sonare-linux-x64.deb', { digest: null }),
-    asset(5, 'sonare-linux-x64.tar.gz'),
-    asset(6, 'sonare-windows-x64.exe'),
-    asset(7, 'sonare-windows-x64.exe.sha256'),
-    asset(8, 'sonare-linux-x64.AppImage', { state: 'starter' }),
+    asset(3, 'sonare-v1.2.0.AppImage'),
+    asset(4, 'sonare-v1.2.0.deb', { digest: null }),
+    asset(5, 'sonare-v1.2.0.tar.gz'),
+    asset(6, 'sonare-v1.2.0.exe'),
+    asset(7, 'sonare-v1.2.0.exe.sha256'),
+    asset(8, 'sonare-v1.2.0.AppImage', { state: 'starter' }),
   ] as GitHubRelease['assets'],
 };
 
@@ -56,28 +56,28 @@ describe('App releases from GitHub', () => {
 
   const github = () => agent.get(GITHUB);
 
-  it('BE-REL-001: lists the fixed-name builds of the latest release, nothing else', async () => {
+  it('BE-REL-001: lists the builds of the latest release, nothing else', async () => {
     github().intercept({ path: LATEST, method: 'GET' }).reply(200, release);
     const res = await request(app).get('/api/v1/releases');
     expect(res.status).toBe(200);
     expect(res.body.items.map((r: { fileName: string }) => r.fileName)).toEqual([
-      'sonare-android-arm64.apk',
-      'sonare-linux-x64.AppImage',
-      'sonare-linux-x64.deb',
-      'sonare-linux-x64.tar.gz',
-      'sonare-windows-x64.exe',
+      'sonare-v1.2.0.apk',
+      'sonare-v1.2.0.AppImage',
+      'sonare-v1.2.0.deb',
+      'sonare-v1.2.0.tar.gz',
+      'sonare-v1.2.0.exe',
     ]);
     expect(res.body.items[0]).toEqual({
       id: '1',
       platform: 'android',
       format: 'apk',
       version: '1.2.0',
-      fileName: 'sonare-android-arm64.apk',
+      fileName: 'sonare-v1.2.0.apk',
       sizeBytes: 1001,
       sha256: 'ab'.repeat(32),
       notes: 'Synced lyrics in more scripts.',
       uploadedAt: '2026-10-12T10:00:00Z',
-      url: `https://github.com/${config.RELEASES_REPO}/releases/download/v1.2.0/sonare-android-arm64.apk`,
+      url: `https://github.com/${config.RELEASES_REPO}/releases/download/v1.2.0/sonare-v1.2.0.apk`,
     });
     // An asset GitHub has no digest for can't be checked, but is still offered.
     expect(res.body.items.find((r: { format: string }) => r.format === 'deb').sha256).toBeNull();
@@ -182,7 +182,7 @@ describe('App releases from GitHub', () => {
     const res = await request(app).get('/api/v1/releases/6/download');
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe(
-      `https://github.com/${config.RELEASES_REPO}/releases/download/v1.2.0/sonare-windows-x64.exe`,
+      `https://github.com/${config.RELEASES_REPO}/releases/download/v1.2.0/sonare-v1.2.0.exe`,
     );
     expect((await request(app).get('/api/v1/releases/2/download')).status).toBe(404); // emulator APK
     expect((await request(app).get('/api/v1/releases/999/download')).status).toBe(404);
@@ -193,6 +193,25 @@ describe('App releases from GitHub', () => {
     const { token } = await createAdminUser();
     const res = await request(app).get('/api/v1/admin/releases').set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(404);
+  });
+
+  it('BE-REL-009: names without a version (releases up to v1.5.0) are still read', () => {
+    const items = toAppReleases({
+      ...release,
+      assets: [
+        asset(1, 'sonare-android-arm64.apk'),
+        asset(2, 'sonare-windows-x64.exe'),
+        asset(3, 'sonare-v1.2.0.exe.sha256'),
+        asset(4, 'other-v1.2.0-windows-x64.exe'),
+        asset(5, 'other-v1.2.0.exe'),
+        asset(6, 'sonare-v1.2.0-android-x86_64-emulator.apk'),
+        asset(7, 'sonare-v1.2.0.zip'),
+      ] as GitHubRelease['assets'],
+    });
+    expect(items.map((r) => [r.fileName, r.platform, r.format])).toEqual([
+      ['sonare-android-arm64.apk', 'android', 'apk'],
+      ['sonare-windows-x64.exe', 'windows', 'exe'],
+    ]);
   });
 
   it('BE-REL-007: toAppReleases strips the v from the tag and keeps an untagged version as is', () => {

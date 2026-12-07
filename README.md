@@ -155,9 +155,9 @@ refuses them, and the analytics leave them out of the user counts. The migration
 - **Errors**: backend 5xx errors and app crash reports (`POST /api/v1/client-errors`) from
   `error_logs`. Repeats of one error share a row with a count; kept 90 days after last seen.
 - **Releases** are not on the admin page any more: app builds are the assets of the latest
-  GitHub release of `RELEASES_REPO`, under fixed names (`sonare-android-arm64.apk`,
-  `sonare-linux-x64.AppImage` / `.deb` / `.tar.gz`, `sonare-windows-x64.exe`; `../build.sh prod
-all` prepares them). `GET /api/v1/releases` lists them for the apps' update check (cached 10
+  GitHub release of `RELEASES_REPO`, named `sonare-v<version>.apk`,
+  `.AppImage`, `.deb`, `.tar.gz` and `.exe`, matched by extension (`../build.sh prod all`
+  prepares them; the unversioned names of releases up to v1.5.0 still match). `GET /api/v1/releases` lists them for the apps' update check (cached 10
   minutes, the last good list kept a week for when GitHub fails) and
   `GET /api/v1/releases/:id/download` redirects to the file.
 

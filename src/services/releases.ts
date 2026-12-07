@@ -4,20 +4,50 @@ import { logger } from '../logger.js';
 import { UpstreamError } from '../upstream/piped.js';
 import { isRedisAvailable, redis } from './cache.js';
 
-// App builds are the assets of the latest GitHub release of RELEASES_REPO, under fixed names
-// (../sonare-frontend/buildFE.sh `prod all` makes them). The intro page links to them
-// directly; GET /releases describes them for the apps' update check.
+// App builds are the assets of the latest GitHub release of RELEASES_REPO, named
+// sonare-v<version>.<ext> (../sonare-frontend/buildFE.sh `prod all` makes them). GET /releases
+// describes them for the intro page's download buttons and the apps' update check.
 
 export const PLATFORMS = ['android', 'linux', 'windows'] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
-/** The files a release carries; other assets (the emulator APK, checksums) are left out. */
-export const RELEASE_ASSETS: Record<string, { platform: Platform; format: string }> = {
-  'sonare-android-arm64.apk': { platform: 'android', format: 'apk' },
-  'sonare-linux-x64.AppImage': { platform: 'linux', format: 'appimage' },
-  'sonare-linux-x64.deb': { platform: 'linux', format: 'deb' },
-  'sonare-linux-x64.tar.gz': { platform: 'linux', format: 'tar.gz' },
-  'sonare-windows-x64.exe': { platform: 'windows', format: 'exe' },
+type AssetKind = { platform: Platform; format: string };
+
+/**
+ * The files a release carries, by their extension (`sonare-v1.2.0.apk`); other assets (the
+ * emulator APK, checksums) are left out.
+ */
+export const RELEASE_ASSETS: Record<string, AssetKind> = {
+  '.apk': { platform: 'android', format: 'apk' },
+  '.AppImage': { platform: 'linux', format: 'appimage' },
+  '.deb': { platform: 'linux', format: 'deb' },
+  '.tar.gz': { platform: 'linux', format: 'tar.gz' },
+  '.exe': { platform: 'windows', format: 'exe' },
+};
+
+// Releases up to v1.5.0 named the files by platform, without a version (sonare-android-arm64.apk).
+const LEGACY_ASSETS: Record<string, string> = {
+  'android-arm64.apk': '.apk',
+  'linux-x64.AppImage': '.AppImage',
+  'linux-x64.deb': '.deb',
+  'linux-x64.tar.gz': '.tar.gz',
+  'windows-x64.exe': '.exe',
+};
+
+const VERSIONED_NAME = /^sonare-v\d+\.\d+\.\d+(\..+)$/;
+const LEGACY_NAME = /^sonare-(.+)$/;
+
+const extensionOf = (name: string): string | undefined => {
+  const ext = VERSIONED_NAME.exec(name)?.[1];
+  if (ext) return ext;
+  const legacy = LEGACY_NAME.exec(name)?.[1];
+  return legacy && Object.hasOwn(LEGACY_ASSETS, legacy) ? LEGACY_ASSETS[legacy] : undefined;
+};
+
+/** What a release asset is, from its file name; undefined for files the apps don't use. */
+export const assetKind = (name: string): AssetKind | undefined => {
+  const ext = extensionOf(name);
+  return ext && Object.hasOwn(RELEASE_ASSETS, ext) ? RELEASE_ASSETS[ext] : undefined;
 };
 
 /** What the apps see (shared/apiTypes.ts AppRelease). */
@@ -54,7 +84,7 @@ export interface GitHubRelease {
 export const toAppReleases = (release: GitHubRelease): AppRelease[] => {
   const version = release.tag_name.replace(/^v/, '');
   return release.assets.flatMap((asset) => {
-    const kind = RELEASE_ASSETS[asset.name];
+    const kind = assetKind(asset.name);
     if (!kind || (asset.state && asset.state !== 'uploaded')) return [];
     return [
       {
