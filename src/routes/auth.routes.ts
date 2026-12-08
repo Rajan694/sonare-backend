@@ -3,12 +3,12 @@ import bcrypt from 'bcrypt';
 import { z } from 'zod';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { users, refreshTokens } from '../db/schema.js';
+import { users, refreshTokens, userSettings } from '../db/schema.js';
 import { forgetAuthUser, signAccessToken, generateRefreshToken, hashToken, requireAuth } from '../middleware/auth.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
 import { config } from '../config.js';
-import { parseBody } from '../validation.js';
-import { mailConfigured, sendMail, verifyEmailMessage, resetPasswordMessage } from '../services/mail.js';
+import { languageCode, parseBody } from '../validation.js';
+import { mailConfigured, sendMail, verifyEmailMessage, resetPasswordMessage, mailLanguage } from '../services/mail.js';
 import { MailError } from '../errors.js';
 import {
   createEmailToken,
@@ -45,7 +45,12 @@ const password = z
   .max(128, 'Password must be at most 128 characters');
 const token = z.string().min(1, 'Missing token');
 
-const registerSchema = z.object({ email, password, displayName: z.string().trim().min(1).max(100) });
+const registerSchema = z.object({
+  email,
+  password,
+  displayName: z.string().trim().min(1).max(100),
+  language: languageCode.optional(),
+});
 const loginSchema = z.object({ email, password: z.string().min(1).max(128) });
 const forgotSchema = z.object({ email });
 const resetSchema = z.object({ token, password });
@@ -100,19 +105,24 @@ const startSession = async (user: typeof users.$inferSelect) => {
   return { accessToken: signAccessToken({ id: user.id, email: user.email }), refreshToken, user: userView(user) };
 };
 
-/** Throws MailError when the mail doesn't go out; callers decide whether that blocks the request. */
-const sendVerifyEmail = async (user: typeof users.$inferSelect) => {
+/**
+ * Throws MailError when the mail doesn't go out; callers decide whether that blocks the request.
+ * `acceptLanguage` is the request's Accept-Language header, used when the user hasn't picked a language.
+ */
+const sendVerifyEmail = async (user: typeof users.$inferSelect, acceptLanguage?: string) => {
+  const lang = await mailLanguage(user.id, acceptLanguage);
   const raw = await createEmailToken(user.id, 'verify', VERIFY_TOKEN_TTL_MS);
   const code = await createVerifyCode(user.id);
   const link = `${config.APP_URL}/verify-email?token=${raw}`;
-  await sendMail({ to: user.email, ...verifyEmailMessage(link, code) });
+  await sendMail({ to: user.email, ...verifyEmailMessage(link, code, lang) });
 };
 
-const sendResetEmail = async (user: typeof users.$inferSelect) => {
+const sendResetEmail = async (user: typeof users.$inferSelect, acceptLanguage?: string) => {
+  const lang = await mailLanguage(user.id, acceptLanguage);
   const raw = await createEmailToken(user.id, 'reset', RESET_TOKEN_TTL_MS);
   const code = await createEmailCode(user.id, 'reset-code', RESET_CODE_TTL_MS);
   const link = `${config.APP_URL}/reset-password?token=${raw}`;
-  await sendMail({ to: user.email, ...resetPasswordMessage(link, code) });
+  await sendMail({ to: user.email, ...resetPasswordMessage(link, code, lang) });
 };
 
 const wrongCode = (res: Response) => {
@@ -142,8 +152,14 @@ authRouter.post('/register', async (req, res) => {
     .values({ email: body.email, passwordHash, displayName: body.displayName, signupClient })
     .returning();
 
+  if (body.language) {
+    await db.insert(userSettings).values({ userId: user.id, language: body.language });
+  }
+
   // The account exists either way; Settings → "Resend" says what went wrong with the mail.
-  await sendVerifyEmail(user).catch((err) => req.log.warn({ err }, 'verification email failed'));
+  await sendVerifyEmail(user, req.get('accept-language')).catch((err) =>
+    req.log.warn({ err }, 'verification email failed'),
+  );
   res.status(201).json(await startSession(user));
 });
 
@@ -166,7 +182,9 @@ authRouter.post('/login', async (req, res) => {
   // An unverified address gets a fresh link at each sign-in (at most 3 an hour, shared with
   // "Resend"), in the background: signing in doesn't wait for the mail server.
   if (!user.emailVerifiedAt && (await resendLimiter.hit(user.id)).allowed) {
-    sendVerifyEmail(user).catch((err) => req.log.warn({ err }, 'verification email failed'));
+    sendVerifyEmail(user, req.get('accept-language')).catch((err) =>
+      req.log.warn({ err }, 'verification email failed'),
+    );
   }
   res.json(session);
 });
@@ -249,7 +267,7 @@ authRouter.post('/resend-verification', requireAuth, async (req, res) => {
   if (!limit.allowed) return rateLimited(res, limit.retryAfterSec);
 
   // Throws MailError, which tells the app the mail didn't go out.
-  await sendVerifyEmail(user);
+  await sendVerifyEmail(user, req.get('accept-language'));
   res.json({ ok: true });
 });
 
@@ -265,7 +283,9 @@ authRouter.post('/forgot-password', async (req, res) => {
 
   const user = await findUserByEmail(body.email);
   if (user?.role === 'user') {
-    await sendResetEmail(user).catch((err) => req.log.warn({ err }, 'password reset email failed'));
+    await sendResetEmail(user, req.get('accept-language')).catch((err) =>
+      req.log.warn({ err }, 'password reset email failed'),
+    );
   }
   res.json({ ok: true });
 });

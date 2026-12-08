@@ -2279,4 +2279,51 @@ describe('Me: not played lately', () => {
       await db.delete(activityDaily).where(inArray(activityDaily.actor, [user.id, other.user.id]));
     }
   });
+
+  it('BE-ME-075: PUT /api/v1/me/settings updates language to hi and GET returns hi', async () => {
+    const { token } = await createUser();
+    const putRes = await request(app)
+      .put('/api/v1/me/settings')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ language: 'hi' });
+    expect(putRes.status).toBe(200);
+    expect(putRes.body.ok).toBe(true);
+
+    const getRes = await request(app).get('/api/v1/me/settings').set('Authorization', `Bearer ${token}`);
+    expect(getRes.status).toBe(200);
+    expect(getRes.body.language).toBe('hi');
+  });
+
+  it('BE-ME-076: PUT /api/v1/me/settings with null resets language to null', async () => {
+    const { token } = await createUser();
+    await request(app).put('/api/v1/me/settings').set('Authorization', `Bearer ${token}`).send({ language: 'hi' });
+
+    const putRes = await request(app)
+      .put('/api/v1/me/settings')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ language: null });
+    expect(putRes.status).toBe(200);
+    expect(putRes.body.ok).toBe(true);
+
+    const getRes = await request(app).get('/api/v1/me/settings').set('Authorization', `Bearer ${token}`);
+    expect(getRes.status).toBe(200);
+    expect(getRes.body.language).toBeNull();
+  });
+
+  it('BE-ME-077: PUT /api/v1/me/settings rejects unsupported language code with 400', async () => {
+    const { token } = await createUser();
+    const res = await request(app)
+      .put('/api/v1/me/settings')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ language: 'xx' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('BAD_REQUEST');
+  });
+
+  it('BE-ME-078: GET /api/v1/me/settings for user with no settings row returns language null', async () => {
+    const { token } = await createUser();
+    const res = await request(app).get('/api/v1/me/settings').set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.language).toBeNull();
+  });
 });

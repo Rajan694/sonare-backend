@@ -25,7 +25,8 @@ import { forgetYouMayLike } from '../services/ai/features.js';
 import { normalizeChannelToArtist, normalizePlaylistToAlbum, normalizeStreamToTrack } from '../normalize/index.js';
 import crypto from 'node:crypto';
 import { z } from 'zod';
-import { parseBody, parseQuery, queryInt } from '../validation.js';
+import { languageCode, parseBody, parseQuery, queryInt } from '../validation.js';
+import type { LanguageCode } from '../shared/i18n/languages.js';
 import {
   parseTrackMeta,
   parseAlbumMeta,
@@ -1313,6 +1314,7 @@ const DEFAULT_SETTINGS = {
   stayOffline: false,
   streamQuality: 'high',
   downloadFormat: 'opus',
+  language: null as LanguageCode | null,
 };
 
 // Apps send only what changed; a field that's missing keeps the stored value.
@@ -1328,6 +1330,7 @@ const settingsSchema = z.object({
     .optional(),
   streamQuality: z.enum(QUALITIES).optional(),
   downloadFormat: z.enum(DOWNLOAD_FORMATS).optional(),
+  language: languageCode.nullable().optional(),
 });
 
 meRouter.get('/settings', async (req, res) => {
@@ -1342,6 +1345,7 @@ meRouter.get('/settings', async (req, res) => {
           stayOffline: settings.stayOffline,
           streamQuality: settings.streamQuality ?? DEFAULT_SETTINGS.streamQuality,
           downloadFormat: settings.downloadFormat ?? DEFAULT_SETTINGS.downloadFormat,
+          language: settings.language ?? null,
         }
       : DEFAULT_SETTINGS,
   );

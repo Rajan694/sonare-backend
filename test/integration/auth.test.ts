@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
 import { db } from '../../src/db/index.js';
-import { users, refreshTokens } from '../../src/db/schema.js';
+import { users, refreshTokens, userSettings } from '../../src/db/schema.js';
 import { eq } from 'drizzle-orm';
 import { createUser } from '../factories.js';
 import { generateRefreshToken, signAccessToken, hashToken, forgetAuthUser } from '../../src/middleware/auth.js';
@@ -62,6 +62,41 @@ describe('Auth routes & token lifecycle', () => {
     });
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('CONFLICT');
+  });
+
+  it("BE-AUTH-022: Register with language 'hi' stores it in user_settings", async () => {
+    const res = await request(app).post('/api/v1/auth/register').send({
+      email: 'reg_hi@example.com',
+      displayName: 'Reg Hi',
+      password: 'password123',
+      language: 'hi',
+    });
+    expect(res.status).toBe(201);
+    const [row] = await db.select().from(userSettings).where(eq(userSettings.userId, res.body.user.id));
+    expect(row).toBeDefined();
+    expect(row.language).toBe('hi');
+  });
+
+  it('BE-AUTH-023: Register with unsupported language code returns 400 BAD_REQUEST', async () => {
+    const res = await request(app).post('/api/v1/auth/register').send({
+      email: 'reg_xx@example.com',
+      displayName: 'Reg XX',
+      password: 'password123',
+      language: 'xx',
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('BAD_REQUEST');
+  });
+
+  it('BE-AUTH-024: Register without language leaves user_settings language as null', async () => {
+    const res = await request(app).post('/api/v1/auth/register').send({
+      email: 'reg_nolang@example.com',
+      displayName: 'Reg NoLang',
+      password: 'password123',
+    });
+    expect(res.status).toBe(201);
+    const rows = await db.select().from(userSettings).where(eq(userSettings.userId, res.body.user.id));
+    expect(rows).toHaveLength(0);
   });
 
   it('BE-AUTH-006: Login succeeds with correct credentials and returns tokens', async () => {

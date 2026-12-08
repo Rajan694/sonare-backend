@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MockAgent, getGlobalDispatcher, setGlobalDispatcher, type Dispatcher } from 'undici';
 import { config } from '../../src/config.js';
-import { mailConfigured, resetPasswordMessage, sendMail, verifyEmailMessage } from '../../src/services/mail.js';
+import {
+  mailConfigured,
+  parseAcceptLanguage,
+  resetPasswordMessage,
+  sendMail,
+  verifyEmailMessage,
+} from '../../src/services/mail.js';
 import { MailError } from '../../src/errors.js';
 
 const mail = { to: 'a@example.com', subject: 'Hi', text: 'Text body', html: '<p>HTML body</p>' };
@@ -15,6 +21,7 @@ describe('mail.ts', () => {
     expect(msg.html).include(link);
     expect(msg.text).include('042 917');
     expect(msg.html).include('042 917');
+    expect(msg.html).include('lang="en"');
   });
 
   it('BE-MAIL-002: resetPasswordMessage includes the code and the link in text and html', () => {
@@ -25,6 +32,38 @@ describe('mail.ts', () => {
     expect(msg.html).include(link);
     expect(msg.text).include('123 456');
     expect(msg.html).include('123 456');
+    expect(msg.html).include('lang="en"');
+  });
+
+  it('BE-MAIL-006: verifyEmailMessage in Hindi includes the code, the link, and lang="hi"', () => {
+    const link = 'http://localhost:5183/verify?token=abc123';
+    const msg = verifyEmailMessage(link, '042917', 'hi');
+    expect(msg.subject).toBe('अपना Sonare ईमेल पता सत्यापित करें');
+    expect(msg.text).include(link);
+    expect(msg.html).include(link);
+    expect(msg.text).include('042 917');
+    expect(msg.html).include('042 917');
+    expect(msg.html).include('lang="hi"');
+    expect(msg.html).include('ईमेल सत्यापित करें');
+  });
+
+  it('BE-MAIL-007: resetPasswordMessage in Hindi includes the code, the link, and lang="hi"', () => {
+    const link = 'http://localhost:5183/reset-password?token=xyz789';
+    const msg = resetPasswordMessage(link, '123456', 'hi');
+    expect(msg.subject).toBe('अपना Sonare पासवर्ड रीसेट करें');
+    expect(msg.text).include(link);
+    expect(msg.html).include(link);
+    expect(msg.text).include('123 456');
+    expect(msg.html).include('123 456');
+    expect(msg.html).include('lang="hi"');
+    expect(msg.html).include('पासवर्ड रीसेट करें');
+  });
+
+  it('BE-MAIL-008: parseAcceptLanguage picks the highest-q supported language, ignoring the rest', () => {
+    expect(parseAcceptLanguage('en;q=0.4, hi-IN;q=0.8, fr')).toBe('hi');
+    expect(parseAcceptLanguage('hi;q=0.5,en-GB;q=0.5')).toBe('hi');
+    expect(parseAcceptLanguage('fr-FR, de;q=0.9')).toBeNull();
+    expect(parseAcceptLanguage(undefined)).toBeNull();
   });
 
   describe('through Resend', () => {

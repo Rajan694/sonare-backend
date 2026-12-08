@@ -29,6 +29,9 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-AUTH-019`       | `requireAuth` middleware     | Rejects requests with invalid JWT structure or signature (401 UNAUTHORIZED).      |
 | `BE-AUTH-020`       | `signAccessToken`            | Generates valid signed JWT access token.                                          |
 | `BE-AUTH-021`       | `generateRefreshToken`       | Generates cryptographically strong random hex refresh token string.               |
+| `BE-AUTH-022`       | `POST /api/v1/auth/register` | Register with language 'hi' stores it in user_settings row.                       |
+| `BE-AUTH-023`       | `POST /api/v1/auth/register` | Register with unsupported language code returns 400 BAD_REQUEST.                  |
+| `BE-AUTH-024`       | `POST /api/v1/auth/register` | Register without language leaves user_settings language as null.                  |
 | `BE-AUTH-EXTRA-001` | `POST /api/v1/auth/login`    | Handles corrupted password hash in DB gracefully with 401 UNAUTHORIZED.           |
 | `BE-AUTH-EXTRA-002` | `requireAuth` middleware     | Rejects expired access token with 401 UNAUTHORIZED.                               |
 | `BE-AUTH-EXTRA-003` | `requireAuth` middleware     | Rejects token signed with unrecognized secret with 401 UNAUTHORIZED.              |
@@ -81,6 +84,11 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-EMAIL-023` | `POST /api/v1/auth/verify-reset-code`   | The emailed reset code buys a reset token; reset-password then sets the new password; codes are single-use. |
 | `BE-EMAIL-024` | `POST /api/v1/auth/verify-reset-code`   | Wrong codes are refused, five end the code, unknown addresses and email-verify codes don't work.            |
 | `BE-EMAIL-025` | `POST /api/v1/auth/change-password`     | Needs the current password; other devices are signed out, this one gets a fresh session.                    |
+| `BE-EMAIL-026` | `POST /api/v1/auth/resend-verification` | Sends Hindi subject and body when the user's setting is 'hi'.                                               |
+| `BE-EMAIL-027` | `POST /api/v1/auth/register`            | Sends Hindi email when no user setting but Accept-Language header prefers Hindi.                            |
+| `BE-EMAIL-028` | `POST /api/v1/auth/register`            | Falls back to English when Accept-Language header names only unsupported languages.                         |
+| `BE-EMAIL-029` | `POST /api/v1/auth/resend-verification` | Stored language setting takes precedence over Accept-Language header.                                       |
+| `BE-EMAIL-030` | `POST /api/v1/auth/*`                   | Both English and Hindi emails contain the 6-digit code and link in text and html.                           |
 
 ---
 
@@ -246,6 +254,10 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-ME-072`       | `GET /api/v1/me/saved-playlists`                        | Falls back to placeholder playlist object when Piped is unreachable and row has no meta.                |
 | `BE-ME-073`       | `GET /api/v1/me/saved-playlists`                        | Returns 401 UNAUTHORIZED when no token is provided.                                                     |
 | `BE-ME-074`       | `GET /api/v1/me/app-usage`                              | True once the account was used from an app (not web, not other accounts); 401 without a token.          |
+| `BE-ME-075`       | `PUT /api/v1/me/settings`                               | PUT language 'hi' updates language and GET returns 'hi'.                                                |
+| `BE-ME-076`       | `PUT /api/v1/me/settings`                               | PUT language null resets language to null.                                                              |
+| `BE-ME-077`       | `PUT /api/v1/me/settings`                               | PUT unsupported language code rejects with 400 BAD_REQUEST.                                             |
+| `BE-ME-078`       | `GET /api/v1/me/settings`                               | Returns language: null when user has no settings row.                                                   |
 | `BE-ME-EXTRA-001` | `GET /api/v1/me/playlists/:id`                          | Returns 404 for missing playlist.                                                                       |
 | `BE-ME-EXTRA-002` | `PATCH /api/v1/me/playlists/:id`                        | Returns 404 when attempting to edit another user's playlist.                                            |
 | `BE-ME-EXTRA-003` | `DELETE /api/v1/me/playlists/:id`                       | Returns 200 idempotently when playlist is not found.                                                    |
@@ -527,6 +539,9 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-MAIL-003`   | With `RESEND_API_KEY`, mail is posted to Resend's API with the bearer key.            |
 | `BE-MAIL-004`   | A Resend refusal throws MAIL_FAILED with Resend's answer as the cause, never the key. |
 | `BE-MAIL-005`   | Without a Resend key nothing is sent and it throws MAIL_UNAVAILABLE.                  |
+| `BE-MAIL-006`   | verifyEmailMessage in Hindi includes the code, the link, and lang="hi".               |
+| `BE-MAIL-007`   | resetPasswordMessage in Hindi includes the code, the link, and lang="hi".             |
+| `BE-MAIL-008`   | parseAcceptLanguage picks the highest-q supported language, ignoring the rest.        |
 | `BE-LOGGER-001` | Only failed requests are logged: 5xx/thrown as errors, 4xx as warnings.               |
 
 ### Upstream Clients

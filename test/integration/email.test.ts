@@ -14,7 +14,7 @@ vi.mock('../../src/services/mail.js', async (importOriginal) => ({
 import { createApp } from '../../src/app.js';
 import { MailError } from '../../src/errors.js';
 import { db } from '../../src/db/index.js';
-import { emailTokens, refreshTokens, users } from '../../src/db/schema.js';
+import { emailTokens, refreshTokens, users, userSettings } from '../../src/db/schema.js';
 import { hashToken } from '../../src/middleware/auth.js';
 import { createUser } from '../factories.js';
 
@@ -426,5 +426,94 @@ describe('Email verification and password reset', () => {
       .send({ email: 'change@example.com', password: 'new-password-1' });
     expect(login.status).toBe(200);
     expect((await request(app).post('/api/v1/auth/change-password').send({})).status).toBe(401);
+  });
+
+  it("BE-EMAIL-026: sends Hindi subject and body when the user's setting is 'hi'", async () => {
+    const { user, token } = await createUser({ email: 'hindi_user@example.com' });
+    await db.insert(userSettings).values({ userId: user.id, language: 'hi' });
+    sendMail.mockClear();
+
+    const res = await request(app).post('/api/v1/auth/resend-verification').set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const sent = sendMail.mock.calls[0][0];
+    expect(sent.subject).toBe('अपना Sonare ईमेल पता सत्यापित करें');
+    expect(sent.text).toContain('सत्यापन कोड');
+    expect(sent.html).toContain('lang="hi"');
+    expect(sent.html).toContain('ईमेल सत्यापित करें');
+  });
+
+  it('BE-EMAIL-027: sends Hindi email when no setting but Accept-Language header prefers Hindi', async () => {
+    sendMail.mockClear();
+    const res = await request(app)
+      .post('/api/v1/auth/register')
+      .set('Accept-Language', 'hi-IN,en;q=0.5')
+      .send({ email: 'accept_hi@example.com', password: 'password123', displayName: 'Accept Hi' });
+    expect(res.status).toBe(201);
+
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const sent = sendMail.mock.calls[0][0];
+    expect(sent.subject).toBe('अपना Sonare ईमेल पता सत्यापित करें');
+    expect(sent.text).toContain('सत्यापन कोड');
+    expect(sent.html).toContain('lang="hi"');
+  });
+
+  it('BE-EMAIL-028: falls back to English when Accept-Language header names only unsupported languages', async () => {
+    sendMail.mockClear();
+    const res = await request(app)
+      .post('/api/v1/auth/register')
+      .set('Accept-Language', 'fr-FR,de;q=0.8')
+      .send({ email: 'unsupported_lang@example.com', password: 'password123', displayName: 'Unsupported' });
+    expect(res.status).toBe(201);
+
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const sent = sendMail.mock.calls[0][0];
+    expect(sent.subject).toBe('Verify your Sonare email address');
+    expect(sent.text).toContain('Welcome to Sonare!');
+    expect(sent.html).toContain('lang="en"');
+  });
+
+  it('BE-EMAIL-029: stored language setting takes precedence over Accept-Language header', async () => {
+    const { user, token } = await createUser({ email: 'precedence@example.com' });
+    await db.insert(userSettings).values({ userId: user.id, language: 'hi' });
+    sendMail.mockClear();
+
+    // User setting is 'hi', but header requests 'en'
+    const res = await request(app)
+      .post('/api/v1/auth/resend-verification')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Accept-Language', 'en-US,en;q=0.9');
+    expect(res.status).toBe(200);
+
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const sent = sendMail.mock.calls[0][0];
+    expect(sent.subject).toBe('अपना Sonare ईमेल पता सत्यापित करें');
+    expect(sent.html).toContain('lang="hi"');
+  });
+
+  it('BE-EMAIL-030: both English and Hindi emails contain the 6-digit code and link in text and html', async () => {
+    // English verification
+    sendMail.mockClear();
+    await request(app)
+      .post('/api/v1/auth/register')
+      .send({ email: 'code_en@example.com', password: 'password123', displayName: 'Code EN' });
+    const enMail = sendMail.mock.calls[0][0];
+    expect(enMail.text).toMatch(/\d{3}\s\d{3}/);
+    expect(enMail.html).toMatch(/\d{3}\s\d{3}/);
+    expect(enMail.text).toContain('/verify-email?token=');
+    expect(enMail.html).toContain('/verify-email?token=');
+
+    // Hindi reset
+    sendMail.mockClear();
+    const { user } = await createUser({ email: 'reset_hi@example.com' });
+    await db.insert(userSettings).values({ userId: user.id, language: 'hi' });
+    await request(app).post('/api/v1/auth/forgot-password').send({ email: 'reset_hi@example.com' });
+    const hiMail = sendMail.mock.calls[0][0];
+    expect(hiMail.subject).toBe('अपना Sonare पासवर्ड रीसेट करें');
+    expect(hiMail.text).toMatch(/\d{3}\s\d{3}/);
+    expect(hiMail.html).toMatch(/\d{3}\s\d{3}/);
+    expect(hiMail.text).toContain('/reset-password?token=');
+    expect(hiMail.html).toContain('/reset-password?token=');
   });
 });
