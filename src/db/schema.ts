@@ -185,6 +185,9 @@ export const userSettings = pgTable('user_settings', {
   stayOffline: boolean('stay_offline').default(false),
   streamQuality: text('stream_quality').default('high'),
   downloadFormat: text('download_format').default('opus'),
+  // The app language the person picked (a code from src/shared/languages.ts); null = never picked.
+  // Also chooses the language of the emails sent to them.
+  language: text('language'),
 });
 
 export const playerState = pgTable('player_state', {
