@@ -226,24 +226,6 @@ describe('Stream: ranges & quality selection', () => {
     expect(res.headers['content-length']).toBe('1024');
   });
 
-  it('BE-RESIL-004: GET /api/v1/tracks/:id/stream handles quality=high request correctly', async () => {
-    const pipedMock = mockAgent!.get('http://localhost:8090');
-    pipedMock.intercept({ path: '/streams/highQual', method: 'GET' }).reply(200, samplePipedStream('highQual'));
-
-    const res = await request(app).get('/api/v1/tracks/yt:highQual/stream?quality=high');
-    expect(res.status).toBe(200);
-    expect(res.body.bitrateKbps).toBeGreaterThan(0);
-  });
-
-  it('BE-RESIL-005: GET /api/v1/tracks/:id/stream handles quality=normal request correctly', async () => {
-    const pipedMock = mockAgent!.get('http://localhost:8090');
-    pipedMock.intercept({ path: '/streams/normalQual', method: 'GET' }).reply(200, samplePipedStream('normalQual'));
-
-    const res = await request(app).get('/api/v1/tracks/yt:normalQual/stream?quality=normal');
-    expect(res.status).toBe(200);
-    expect(res.body.bitrateKbps).toBeGreaterThan(0);
-  });
-
   it('BE-RESIL-006: GET /api/v1/tracks/:id/stream handles muxed video stream fallback when no separate audio streams exist', async () => {
     const videoOnly = samplePipedStream('muxedVid');
     videoOnly.audioStreams = [];

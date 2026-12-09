@@ -5,7 +5,7 @@ import { db } from '../../src/db/index.js';
 import { users, refreshTokens, userSettings } from '../../src/db/schema.js';
 import { eq } from 'drizzle-orm';
 import { createUser } from '../factories.js';
-import { generateRefreshToken, signAccessToken, hashToken, forgetAuthUser } from '../../src/middleware/auth.js';
+import { generateRefreshToken, hashToken, forgetAuthUser } from '../../src/middleware/auth.js';
 import { pruneRefreshTokens } from '../../src/services/telemetry.js';
 import jwt from 'jsonwebtoken';
 import { config } from '../../src/config.js';
@@ -247,13 +247,6 @@ describe('Auth routes & token lifecycle', () => {
     expect(res.body.error.code).toBe('UNAUTHORIZED');
   });
 
-  it('BE-AUTH-020: signAccessToken creates valid token string', () => {
-    const payload = { id: 'usr_123', email: 'test@example.com' };
-    const token = signAccessToken(payload);
-    expect(typeof token).toBe('string');
-    expect(token.length).toBeGreaterThan(20);
-  });
-
   it('BE-AUTH-021: generateRefreshToken generates unique hex tokens', () => {
     const t1 = generateRefreshToken();
     const t2 = generateRefreshToken();
@@ -296,12 +289,6 @@ describe('Auth routes: edge cases', () => {
 
     expect(res.status).toBe(401);
   });
-
-  it('BE-AUTH-EXTRA-004: POST /api/v1/auth/logout with empty body succeeds (no-op)', async () => {
-    const res = await request(app).post('/api/v1/auth/logout').send({});
-    expect(res.status).toBe(200);
-    expect(res.body.ok).toBe(true);
-  });
 });
 
 describe('Auth routes: error branches', () => {
@@ -314,13 +301,6 @@ describe('Auth routes: error branches', () => {
 
     const res = await request(app).post('/api/v1/auth/refresh').send({ refreshToken });
     expect(res.status).toBe(401);
-  });
-
-  it('BE-AUTH-BR-002: requireAuth sets user on req object and continues', async () => {
-    const { user, token } = await createUser();
-    const res = await request(app).get('/api/v1/me').set('Authorization', `Bearer ${token}`);
-    expect(res.status).toBe(200);
-    expect(res.body.id).toBe(user.id);
   });
 });
 

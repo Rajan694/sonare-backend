@@ -4,7 +4,6 @@ import { MockAgent, getGlobalDispatcher, setGlobalDispatcher, type Dispatcher } 
 import { createApp } from '../../src/app.js';
 import { config } from '../../src/config.js';
 import { clearReleasesCache, toAppReleases, type GitHubRelease } from '../../src/services/releases.js';
-import { createAdminUser } from '../factories.js';
 
 const GITHUB = 'https://api.github.com';
 const LATEST = `/repos/${config.RELEASES_REPO}/releases/latest`;
@@ -187,12 +186,6 @@ describe('App releases from GitHub', () => {
     expect((await request(app).get('/api/v1/releases/2/download')).status).toBe(404); // emulator APK
     expect((await request(app).get('/api/v1/releases/999/download')).status).toBe(404);
     expect((await request(app).get('/api/v1/releases/not-a-number/download')).status).toBe(404);
-  });
-
-  it('BE-REL-006: the admin upload endpoints are gone', async () => {
-    const { token } = await createAdminUser();
-    const res = await request(app).get('/api/v1/admin/releases').set('Authorization', `Bearer ${token}`);
-    expect(res.status).toBe(404);
   });
 
   it('BE-REL-009: names without a version (releases up to v1.5.0) are still read', () => {

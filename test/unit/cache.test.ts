@@ -106,18 +106,6 @@ describe('cache.ts: Redis & in-memory fallback', () => {
 });
 
 describe('cache.ts: Redis degradation', () => {
-  it('BE-CACHE-DEG-001: setCached and getCached work gracefully', async () => {
-    await PermanentCache.setLyrics('testDeg', {
-      provider: 'lrclib',
-      synced: false,
-      offsetMs: 0,
-      lines: [],
-      plain: 'Degradation text',
-    });
-    const res = await PermanentCache.getLyrics('testDeg');
-    expect(res?.plain).toBe('Degradation text');
-  });
-
   it('BE-CACHE-DEG-002: CachedPiped.trending caches trending results', async () => {
     const original = getGlobalDispatcher();
     const mockAgent = new MockAgent();

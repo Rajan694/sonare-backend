@@ -27,7 +27,6 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-AUTH-017`       | `requireAuth` middleware     | Rejects requests with missing Authorization header (401 UNAUTHORIZED).                                                    |
 | `BE-AUTH-018`       | `requireAuth` middleware     | Rejects requests with non-Bearer Authorization scheme (401 UNAUTHORIZED).                                                 |
 | `BE-AUTH-019`       | `requireAuth` middleware     | Rejects requests with invalid JWT structure or signature (401 UNAUTHORIZED).                                              |
-| `BE-AUTH-020`       | `signAccessToken`            | Generates valid signed JWT access token.                                                                                  |
 | `BE-AUTH-021`       | `generateRefreshToken`       | Generates cryptographically strong random hex refresh token string.                                                       |
 | `BE-AUTH-022`       | `POST /api/v1/auth/register` | Register with language 'hi' stores it in user_settings row.                                                               |
 | `BE-AUTH-023`       | `POST /api/v1/auth/register` | Register with unsupported language code returns 400 BAD_REQUEST.                                                          |
@@ -36,9 +35,7 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-AUTH-EXTRA-001` | `POST /api/v1/auth/login`    | Handles corrupted password hash in DB gracefully with 401 UNAUTHORIZED.                                                   |
 | `BE-AUTH-EXTRA-002` | `requireAuth` middleware     | Rejects expired access token with 401 UNAUTHORIZED.                                                                       |
 | `BE-AUTH-EXTRA-003` | `requireAuth` middleware     | Rejects token signed with unrecognized secret with 401 UNAUTHORIZED.                                                      |
-| `BE-AUTH-EXTRA-004` | `POST /api/v1/auth/logout`   | Handles empty request body idempotently.                                                                                  |
 | `BE-AUTH-BR-001`    | `POST /api/v1/auth/refresh`  | Verifies user lookup failure path during refresh rotation.                                                                |
-| `BE-AUTH-BR-002`    | `requireAuth` middleware     | Verifies user payload attachment to Express request object.                                                               |
 | `BE-AUTH-SEC-001`   | `POST /api/v1/auth/register` | Stored refresh token is the sha256 of the one returned to the client.                                                     |
 | `BE-AUTH-SEC-002`   | `POST /api/v1/auth/login`    | Sixth wrong password for the same email in 15 minutes gives 429 with Retry-After (also as error.retryAfter).              |
 | `BE-AUTH-SEC-003`   | `POST /api/v1/auth/login`    | A successful login resets the failed-attempt counter.                                                                     |
@@ -196,7 +193,6 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-ME-009`       | `GET /api/v1/me/favourites/albums`                      | Returns saved favourite albums.                                                                         |
 | `BE-ME-010`       | `PUT /api/v1/me/favourites/albums/:id`                  | Adds album to favourites.                                                                               |
 | `BE-ME-011`       | `DELETE /api/v1/me/favourites/albums/:id`               | Removes album from favourites.                                                                          |
-| `BE-ME-012`       | `GET /api/v1/me/library/artists`                        | Returns list of followed artists.                                                                       |
 | `BE-ME-013`       | `PUT /api/v1/me/following/artists/:id`                  | Follows an artist channel.                                                                              |
 | `BE-ME-014`       | `DELETE /api/v1/me/following/artists/:id`               | Unfollows an artist channel.                                                                            |
 | `BE-ME-015`       | `GET /api/v1/me/recently-played`                        | Returns hydrated play history.                                                                          |
@@ -269,7 +265,6 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-ME-EXTRA-004` | `POST /api/v1/me/playlists`                             | Rejects empty playlist name with 400 PLAYLIST_NAME_MISSING.                                             |
 | `BE-ME-EXTRA-005` | `POST /api/v1/me/playlists/:id/tracks`                  | Rejects non-array track IDs payload with 400 BAD_REQUEST.                                               |
 | `BE-ME-EXTRA-006` | `PATCH /api/v1/me/playlists/:id/tracks/order`           | Rejects missing from/to reorder indices with 400 BAD_REQUEST.                                           |
-| `BE-ME-EXTRA-007` | `GET /api/v1/me/library/genres`                         | Verifies genres placeholder response format.                                                            |
 | `BE-ME-EXTRA-008` | `GET /api/v1/me/new-releases`                           | Verifies new releases payload format.                                                                   |
 | `BE-ME-BR-001`    | `PATCH /api/v1/me/playlists/:id`                        | Updates description when title is unchanged.                                                            |
 | `BE-ME-BR-002`    | `PATCH /api/v1/me/playlists/:id/tracks/order`           | Returns 404 for non-existent playlist.                                                                  |
@@ -292,32 +287,30 @@ This document maps all backend test IDs to their specifications, assertions, and
 
 ## 6. Admin Panel
 
-| Test ID            | Method / Scope                         | Description & Assertions                                                      |
-| :----------------- | :------------------------------------- | :---------------------------------------------------------------------------- |
-| `BE-ADMIN-001`     | `POST /api/v1/admin/login`             | Admin login returns JWT admin token.                                          |
-| `BE-ADMIN-002`     | `POST /api/v1/admin/login`             | Rejects invalid admin credentials with 401 INVALID_CREDENTIALS.               |
-| `BE-ADMIN-003`     | `POST /api/v1/admin/login`             | Rejects missing email or password with 400 BAD_REQUEST.                       |
-| `BE-ADMIN-004`     | `GET /api/v1/admin/me`                 | Returns admin profile when authenticated.                                     |
-| `BE-ADMIN-005`     | `GET /api/v1/admin/me`                 | Rejects regular user access tokens with 401 UNAUTHORIZED.                     |
-| `BE-ADMIN-006`     | `POST /api/v1/admin/password`          | Changes admin password, bumps tokenVersion and invalidates old sessions.      |
-| `BE-ADMIN-007`     | `POST /api/v1/admin/password`          | Rejects incorrect current password with 400 WRONG_PASSWORD.                   |
-| `BE-ADMIN-008`     | `POST /api/v1/admin/login`             | Rejects an app account (role user) with 401 INVALID_CREDENTIALS.              |
-| `BE-ADMIN-009`     | `POST /api/v1/auth/login`              | The app login refuses the admin account with 401.                             |
-| `BE-ADMIN-010`     | `GET /api/v1/admin/analytics/overview` | User and new-user counts leave out admin accounts.                            |
-| `BE-ADMIN-011`     | `GET /api/v1/admin/analytics/overview` | Aggregates daily analytics, play counts, and user metrics.                    |
-| `BE-ADMIN-012`     | `GET /api/v1/admin/analytics/requests` | Aggregates request volume, latency percentiles (p50, p95), and route metrics. |
-| `BE-ADMIN-013`     | `GET /api/v1/admin/errors`             | Returns paginated error logs with totals and breakdown by source.             |
-| `BE-ADMIN-014`     | `DELETE /api/v1/admin/errors/:id`      | Deletes specific error log entry.                                             |
-| `BE-ADM-EXTRA-003` | `DELETE /api/v1/admin/errors/:id`      | Returns 404 for non-existent error ID.                                        |
-| `BE-ADM-EXTRA-004` | `DELETE /api/v1/admin/errors/:id`      | Returns 400 for non-integer ID parameter.                                     |
-| `BE-ADM-EXTRA-005` | `GET /api/v1/admin/analytics/overview` | Accepts custom window days query parameter.                                   |
-| `BE-ADM-EXTRA-006` | `GET /api/v1/admin/analytics/requests` | Accepts custom window hours query parameter.                                  |
-| `BE-ADM-SEC-001`   | `POST /api/v1/admin/login`             | Enforces rate limiting lockout after 5 consecutive failures.                  |
-| `BE-ADM-SEC-002`   | `POST /api/v1/admin/password`          | Rejects new password identical to current password.                           |
-| `BE-ADM-SEC-003`   | `POST /api/v1/admin/password`          | Rejects short new password (<8 characters).                                   |
-| `BE-ADM-SEC-004`   | `GET /api/v1/admin/errors`             | Filters error logs by source and text search query.                           |
-| `BE-ADM-COV-002`   | `GET /api/v1/admin/analytics/overview` | Accepts timezone query parameter.                                             |
-| `BE-ADM-BR-001`    | `requireAdmin` middleware              | Handles database errors during admin authentication.                          |
+| Test ID            | Method / Scope                         | Description & Assertions                                                 |
+| :----------------- | :------------------------------------- | :----------------------------------------------------------------------- |
+| `BE-ADMIN-001`     | `POST /api/v1/admin/login`             | Admin login returns JWT admin token.                                     |
+| `BE-ADMIN-002`     | `POST /api/v1/admin/login`             | Rejects invalid admin credentials with 401 INVALID_CREDENTIALS.          |
+| `BE-ADMIN-003`     | `POST /api/v1/admin/login`             | Rejects missing email or password with 400 BAD_REQUEST.                  |
+| `BE-ADMIN-004`     | `GET /api/v1/admin/me`                 | Returns admin profile when authenticated.                                |
+| `BE-ADMIN-005`     | `GET /api/v1/admin/me`                 | Rejects regular user access tokens with 401 UNAUTHORIZED.                |
+| `BE-ADMIN-006`     | `POST /api/v1/admin/password`          | Changes admin password, bumps tokenVersion and invalidates old sessions. |
+| `BE-ADMIN-007`     | `POST /api/v1/admin/password`          | Rejects incorrect current password with 400 WRONG_PASSWORD.              |
+| `BE-ADMIN-008`     | `POST /api/v1/admin/login`             | Rejects an app account (role user) with 401 INVALID_CREDENTIALS.         |
+| `BE-ADMIN-009`     | `POST /api/v1/auth/login`              | The app login refuses the admin account with 401.                        |
+| `BE-ADMIN-010`     | `GET /api/v1/admin/analytics/overview` | User and new-user counts leave out admin accounts.                       |
+| `BE-ADMIN-013`     | `GET /api/v1/admin/errors`             | Returns paginated error logs with totals and breakdown by source.        |
+| `BE-ADMIN-014`     | `DELETE /api/v1/admin/errors/:id`      | Deletes specific error log entry.                                        |
+| `BE-ADM-EXTRA-003` | `DELETE /api/v1/admin/errors/:id`      | Returns 404 for non-existent error ID.                                   |
+| `BE-ADM-EXTRA-004` | `DELETE /api/v1/admin/errors/:id`      | Returns 400 for non-integer ID parameter.                                |
+| `BE-ADM-EXTRA-005` | `GET /api/v1/admin/analytics/overview` | Accepts custom window days query parameter.                              |
+| `BE-ADM-EXTRA-006` | `GET /api/v1/admin/analytics/requests` | Accepts custom window hours query parameter.                             |
+| `BE-ADM-SEC-001`   | `POST /api/v1/admin/login`             | Enforces rate limiting lockout after 5 consecutive failures.             |
+| `BE-ADM-SEC-002`   | `POST /api/v1/admin/password`          | Rejects new password identical to current password.                      |
+| `BE-ADM-SEC-003`   | `POST /api/v1/admin/password`          | Rejects short new password (<8 characters).                              |
+| `BE-ADM-SEC-004`   | `GET /api/v1/admin/errors`             | Filters error logs by source and text search query.                      |
+| `BE-ADM-COV-002`   | `GET /api/v1/admin/analytics/overview` | Accepts timezone query parameter.                                        |
+| `BE-ADM-BR-001`    | `requireAdmin` middleware              | Handles database errors during admin authentication.                     |
 
 ### App settings (Piped API URL)
 
@@ -357,7 +350,6 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-REL-003` | `GET /api/v1/releases`              | No release yet is an empty list.                                                                                                            |
 | `BE-REL-004` | `GET /api/v1/releases`              | GitHub failing: the last good list, or 502 UPSTREAM_UNAVAILABLE without one.                                                                |
 | `BE-REL-005` | `GET /api/v1/releases/:id/download` | Redirects to the asset on GitHub; unknown, emulator and malformed ids are 404.                                                              |
-| `BE-REL-006` | `/api/v1/admin/releases`            | The admin upload endpoints are gone (404).                                                                                                  |
 | `BE-REL-007` | `toAppReleases`                     | The tag's leading `v` is dropped; an empty body means no notes.                                                                             |
 | `BE-REL-008` | `GET /api/v1/releases`              | After a failure GitHub is left alone for 5 minutes (last good list served), then asked again.                                               |
 | `BE-REL-009` | `toAppReleases`                     | Names without a version (releases up to v1.5.0) are still read; other files are left out.                                                   |
@@ -439,11 +431,8 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-ERR-004`    | `POST /api/v1/client-errors`              | Rejects missing error message with 400 BAD_REQUEST.                                        |
 | `BE-ERR-005`    | `POST /api/v1/client-errors`              | Rejects excessive context keys (>20) with 400 BAD_REQUEST.                                 |
 | `BE-ERR-BR-001` | Error handling                            | Handles invalid tokens returning 403 FORBIDDEN.                                            |
-| `BE-RESIL-001`  | Stream token                              | Verifies signing with custom TTL.                                                          |
 | `BE-RESIL-002`  | Stream range                              | Tests audio slice Range request header.                                                    |
 | `BE-RESIL-003`  | Single stream                             | Tests track with single audio stream format.                                               |
-| `BE-RESIL-004`  | High quality                              | Tests quality=high stream resolution.                                                      |
-| `BE-RESIL-005`  | Normal quality                            | Tests quality=normal stream resolution.                                                    |
 | `BE-RESIL-006`  | Muxed stream                              | Tests fallback to muxed video stream.                                                      |
 | `BE-RESIL-007`  | Dynamic albums                            | Tests search fallback when channel releases tab is absent.                                 |
 | `BE-COVER-001`  | `GET /api/v1/albums/:id/artwork`          | A cover hint kept in Redis serves a small cover without asking Piped (survives a restart). |
@@ -459,9 +448,6 @@ This document maps all backend test IDs to their specifications, assertions, and
 | :----------- | :----------------------------------------- |
 | `BE-IDS-001` | Extracts YouTube ID from prefixed string.  |
 | `BE-IDS-002` | Throws error when string lacks yt: prefix. |
-| `BE-IDS-003` | Adds local: prefix.                        |
-| `BE-IDS-004` | Adds sonare: prefix.                       |
-| `BE-IDS-005` | Adds yt: prefix.                           |
 | `BE-IDS-006` | Parses channel URL patterns.               |
 | `BE-IDS-007` | Returns null for invalid channel URL.      |
 | `BE-IDS-008` | Extracts artist ID from URL.               |
@@ -497,20 +483,11 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-PURE-002`      | Rejects expired stream token.            |
 | `BE-PURE-003`      | Rejects tampered stream token signature. |
 | `BE-PURE-004`      | Rejects malformed token format.          |
-| `BE-PURE-005`      | BadRequestError properties.              |
-| `BE-PURE-006`      | NoAudioStreamError properties.           |
-| `BE-PURE-007`      | UpstreamError properties.                |
 | `BE-PURE-009`      | Parses LRC lyrics lines and timestamps.  |
 | `BE-PURE-010`      | Strips metadata tags from lyrics.        |
-| `BE-PURE-011`      | Rate limiter hit and window reset.       |
 | `BE-ERR-CLASS-001` | BadRequestError instantiation.           |
-| `BE-ERR-CLASS-002` | BadRequestError default message.         |
 | `BE-ERR-CLASS-003` | NoAudioStreamError default message.      |
-| `BE-ERR-CLASS-004` | NoAudioStreamError custom message.       |
 | `BE-ERR-CLASS-005` | UpstreamError default unreachable.       |
-| `BE-ERR-CLASS-006` | UpstreamError unreachable flag.          |
-| `BE-ERR-CLASS-007` | UpstreamError name check.                |
-| `BE-ERR-CLASS-008` | Error inheritance checks.                |
 | `BE-ERR-CLASS-009` | `StreamTokenError`                       | Has status 403 and code FORBIDDEN. |
 | `BE-RATE-001`      | Rate limiter allows hits under limit.    |
 | `BE-RATE-002`      | Rate limiter blocks hits over limit.     |
@@ -580,7 +557,6 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-CACHE-007`     | a waveform is stored as one byte per bar and read back within 1/255.          |
 | `BE-CACHE-008`     | the prune drops expired "no lyrics" answers and the oldest rows past the cap. |
 | `BE-CACHE-009`     | a "no lyrics" answer for a script is kept until it expires.                   |
-| `BE-CACHE-DEG-001` | Cache fallback on Redis degradation.                                          |
 | `BE-CACHE-DEG-002` | CachedPiped trending method export.                                           |
 
 ### Telemetry & Logging
@@ -617,52 +593,34 @@ This document maps all backend test IDs to their specifications, assertions, and
 
 ### Database & Schema
 
-| Test ID            | Description                                          |
-| :----------------- | :--------------------------------------------------- |
-| `BE-DB-001`        | Users table insert and query.                        |
-| `BE-DB-002`        | Refresh tokens table cascading delete.               |
-| `BE-DB-003`        | Favourite tracks table operations.                   |
-| `BE-DB-004`        | Favourite albums table operations.                   |
-| `BE-DB-005`        | Artist follows table operations.                     |
-| `BE-DB-006`        | Play history recording and count aggregation.        |
-| `BE-DB-007`        | Playlist and playlist_tracks ordering.               |
-| `BE-DB-008`        | User settings persistence.                           |
-| `BE-DB-009`        | Player state persistence.                            |
-| `BE-DB-010`        | Lyrics overrides storage.                            |
-| `BE-DB-011`        | Admin row in users: role and token version.          |
-| `BE-DB-012`        | Error logs table insert.                             |
-| `BE-DB-013`        | Activity daily and API usage hourly table inserts.   |
-| `BE-DB-015`        | getUserTrackDataMap batching.                        |
-| `BE-DB-016`        | hydrateTracks formatting.                            |
-| `BE-DB-INT-001`    | Enforces email unique constraint.                    |
-| `BE-DB-INT-002`    | Verifies user deletion cascade.                      |
-| `BE-DB-VERIFY-001` | Verifies database connection check.                  |
-| `BE-SCH-001`       | Users schema definition.                             |
-| `BE-SCH-002`       | RefreshTokens schema definition.                     |
-| `BE-SCH-003`       | FavouriteTracks schema definition.                   |
-| `BE-SCH-004`       | FavouriteAlbums schema definition.                   |
-| `BE-SCH-005`       | ArtistFollows schema definition.                     |
-| `BE-SCH-006`       | PlayHistory schema definition.                       |
-| `BE-SCH-007`       | Playlists schema definition.                         |
-| `BE-SCH-008`       | PlaylistTracks schema definition.                    |
-| `BE-SCH-009`       | UserSettings schema definition.                      |
-| `BE-SCH-010`       | PlayerState schema definition.                       |
-| `BE-SCH-011`       | LyricsOverrides schema definition.                   |
-| `BE-SCH-012`       | Users schema admin columns.                          |
-| `BE-SCH-014`       | ActivityDaily and ApiUsageHourly schema definitions. |
-| `BE-SCH-015`       | ErrorLogs schema definition.                         |
-| `BE-HYDR-001`      | Empty tracks hydration.                              |
-| `BE-HYDR-002`      | Local track hydration.                               |
-| `BE-HYDR-003`      | Guest track fields default values.                   |
-| `BE-HYDR-004`      | Empty map handling.                                  |
-| `BE-HYDR-005`      | Undefined user map handling.                         |
+| Test ID            | Description                                        |
+| :----------------- | :------------------------------------------------- |
+| `BE-DB-002`        | Refresh tokens table cascading delete.             |
+| `BE-DB-003`        | Favourite tracks table operations.                 |
+| `BE-DB-004`        | Favourite albums table operations.                 |
+| `BE-DB-005`        | Artist follows table operations.                   |
+| `BE-DB-006`        | Play history recording and count aggregation.      |
+| `BE-DB-007`        | Playlist and playlist_tracks ordering.             |
+| `BE-DB-008`        | User settings persistence.                         |
+| `BE-DB-009`        | Player state persistence.                          |
+| `BE-DB-010`        | Lyrics overrides storage.                          |
+| `BE-DB-011`        | Admin row in users: role and token version.        |
+| `BE-DB-012`        | Error logs table insert.                           |
+| `BE-DB-013`        | Activity daily and API usage hourly table inserts. |
+| `BE-DB-015`        | getUserTrackDataMap batching.                      |
+| `BE-DB-016`        | hydrateTracks formatting.                          |
+| `BE-DB-VERIFY-001` | Verifies database connection check.                |
+| `BE-HYDR-001`      | Empty tracks hydration.                            |
+| `BE-HYDR-002`      | Local track hydration.                             |
+| `BE-HYDR-003`      | Guest track fields default values.                 |
+| `BE-HYDR-004`      | Empty map handling.                                |
+| `BE-HYDR-005`      | Undefined user map handling.                       |
 
 ### Admin Auth
 
 | Test ID          | Description                               |
 | :--------------- | :---------------------------------------- |
 | `BE-ADMAUTH-001` | Admin JWT token signing and verification. |
-| `BE-ADMAUTH-002` | requireAdmin middleware export check.     |
 
 ### YouTube image urls
 

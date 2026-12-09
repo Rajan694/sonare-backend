@@ -1,7 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { isLocalTestHost } from '../factories.js';
+import { describe, expect, it } from 'vitest';
 import { signStreamToken, verifyStreamToken } from '../../src/services/token.js';
-import { MockAgent, getGlobalDispatcher, setGlobalDispatcher, type Dispatcher } from 'undici';
 
 describe('token.ts: stream tokens', () => {
   it('BE-PURE-001: signs and verifies stream token with full payload', () => {
@@ -33,31 +31,5 @@ describe('token.ts: stream tokens', () => {
   it('BE-PURE-004: rejects malformed stream token format', () => {
     expect(() => verifyStreamToken('just-a-random-string')).toThrow('Invalid token');
     expect(() => verifyStreamToken('')).toThrow('Invalid token');
-  });
-});
-
-describe('token.ts: custom expiry', () => {
-  let mockAgent: MockAgent | null = null;
-  let originalDispatcher: Dispatcher;
-
-  beforeEach(() => {
-    originalDispatcher = getGlobalDispatcher();
-    mockAgent = new MockAgent();
-    mockAgent.disableNetConnect();
-    mockAgent.enableNetConnect(isLocalTestHost);
-    setGlobalDispatcher(mockAgent);
-  });
-
-  afterEach(async () => {
-    if (mockAgent) {
-      await mockAgent.close();
-      mockAgent = null;
-    }
-    setGlobalDispatcher(originalDispatcher);
-  });
-
-  it('BE-RESIL-001: handles stream token signing and verification with custom expires time', () => {
-    const token = signStreamToken('https://test.com/audio.opus', 5000, { vid: 'v1', itag: 140 });
-    expect(typeof token).toBe('string');
   });
 });

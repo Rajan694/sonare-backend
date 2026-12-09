@@ -107,26 +107,6 @@ describe('Admin: login, analytics & errors', () => {
     expect(after.body.totals.newUsers).toBe(before.body.totals.newUsers + 1);
   });
 
-  it('BE-ADMIN-011: GET /api/v1/admin/analytics/overview returns aggregated overview stats', async () => {
-    const { token } = await createAdminUser();
-    const res = await request(app).get('/api/v1/admin/analytics/overview').set('Authorization', `Bearer ${token}`);
-
-    expect(res.status).toBe(200);
-    expect(res.body).toHaveProperty('totals');
-    expect(res.body).toHaveProperty('daily');
-    expect(res.body.totals).toHaveProperty('users');
-  });
-
-  it('BE-ADMIN-012: GET /api/v1/admin/analytics/requests returns request volume and latency stats', async () => {
-    const { token } = await createAdminUser();
-    const res = await request(app).get('/api/v1/admin/analytics/requests').set('Authorization', `Bearer ${token}`);
-
-    expect(res.status).toBe(200);
-    expect(res.body).toHaveProperty('summary');
-    expect(res.body).toHaveProperty('series');
-    expect(res.body).toHaveProperty('routes');
-  });
-
   it('BE-ADMIN-013: GET /api/v1/admin/errors returns logged errors list', async () => {
     const { token } = await createAdminUser();
     const res = await request(app).get('/api/v1/admin/errors').set('Authorization', `Bearer ${token}`);

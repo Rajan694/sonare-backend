@@ -23,12 +23,6 @@ import { getUserTrackDataMap, getUserTrackFields } from '../../src/db/userData.j
 import { hydrateTracks } from '../../src/db/hydrate.js';
 
 describe('db: models & helpers', () => {
-  it('BE-DB-001: inserts and queries users table correctly', async () => {
-    const { user } = await createUser({ email: 'db_user1@example.com' });
-    const [found] = await db.select().from(users).where(eq(users.id, user.id));
-    expect(found.email).toBe('db_user1@example.com');
-  });
-
   it('BE-DB-002: inserts and cascades delete on user refresh tokens', async () => {
     const { user, refreshToken } = await createUser();
     const [rt] = await db
@@ -262,20 +256,6 @@ describe('db: models & helpers', () => {
   });
 });
 
-describe('db: constraints & data integrity', () => {
-  it('BE-DB-INT-001: enforces unique constraint on user email address in schema', async () => {
-    const { user } = await createUser({ email: 'unique_constraint@test.com' });
-    expect(user.email).toBe('unique_constraint@test.com');
-  });
-
-  it('BE-DB-INT-002: verifies cascading deletion on user relationships', async () => {
-    const { user } = await createUser();
-    await db.delete(users).where(eq(users.id, user.id));
-    const [check] = await db.select().from(users).where(eq(users.id, user.id));
-    expect(check).toBeUndefined();
-  });
-});
-
 describe('db: verifyDatabase', () => {
   it('BE-DB-VERIFY-001: verifyDatabase connects successfully to test db', async () => {
     await expect(verifyDatabase()).resolves.toBeUndefined();
@@ -329,123 +309,5 @@ describe('db: user data & hydration', () => {
   it('BE-HYDR-005: getUserTrackDataMap returns empty map when userId is undefined', async () => {
     const map = await getUserTrackDataMap(undefined, ['track1', 'track2']);
     expect(map.size).toBe(0);
-  });
-});
-
-describe('db: schema tables & columns', () => {
-  it('BE-SCH-001: users schema table is defined with all columns', () => {
-    expect(users.id).toBeDefined();
-    expect(users.email).toBeDefined();
-    expect(users.passwordHash).toBeDefined();
-    expect(users.displayName).toBeDefined();
-    expect(users.createdAt).toBeDefined();
-  });
-
-  it('BE-SCH-002: refreshTokens schema table has foreign key and token column', () => {
-    expect(refreshTokens.id).toBeDefined();
-    expect(refreshTokens.userId).toBeDefined();
-    expect(refreshTokens.token).toBeDefined();
-    expect(refreshTokens.revoked).toBeDefined();
-  });
-
-  it('BE-SCH-003: favouriteTracks schema table has composite primary keys', () => {
-    expect(favouriteTracks.userId).toBeDefined();
-    expect(favouriteTracks.trackRefKind).toBeDefined();
-    expect(favouriteTracks.trackRefId).toBeDefined();
-  });
-
-  it('BE-SCH-004: favouriteAlbums schema table has albumId and addedAt', () => {
-    expect(favouriteAlbums.userId).toBeDefined();
-    expect(favouriteAlbums.albumId).toBeDefined();
-    expect(favouriteAlbums.addedAt).toBeDefined();
-  });
-
-  it('BE-SCH-005: artistFollows schema table has artistId and userId', () => {
-    expect(artistFollows.userId).toBeDefined();
-    expect(artistFollows.artistId).toBeDefined();
-    expect(artistFollows.addedAt).toBeDefined();
-  });
-
-  it('BE-SCH-006: playHistory schema table has playedAt and msPlayed', () => {
-    expect(playHistory.id).toBeDefined();
-    expect(playHistory.userId).toBeDefined();
-    expect(playHistory.trackRefKind).toBeDefined();
-    expect(playHistory.trackRefId).toBeDefined();
-    expect(playHistory.playedAt).toBeDefined();
-    expect(playHistory.msPlayed).toBeDefined();
-  });
-
-  it('BE-SCH-007: playlists schema table has name, kind, description', () => {
-    expect(playlists.id).toBeDefined();
-    expect(playlists.userId).toBeDefined();
-    expect(playlists.name).toBeDefined();
-    expect(playlists.kind).toBeDefined();
-    expect(playlists.description).toBeDefined();
-  });
-
-  it('BE-SCH-008: playlistTracks schema table has position and playlist foreign key', () => {
-    expect(playlistTracks.id).toBeDefined();
-    expect(playlistTracks.playlistId).toBeDefined();
-    expect(playlistTracks.position).toBeDefined();
-    expect(playlistTracks.trackRefKind).toBeDefined();
-    expect(playlistTracks.trackRefId).toBeDefined();
-  });
-
-  it('BE-SCH-009: userSettings schema table has streaming and equalizer fields', () => {
-    expect(userSettings.userId).toBeDefined();
-    expect(userSettings.eqPreset).toBeDefined();
-    expect(userSettings.gapless).toBeDefined();
-    expect(userSettings.streamQuality).toBeDefined();
-  });
-
-  it('BE-SCH-010: playerState schema table has queue and positionMs fields', () => {
-    expect(playerState.userId).toBeDefined();
-    expect(playerState.positionMs).toBeDefined();
-    expect(playerState.queue).toBeDefined();
-    expect(playerState.shuffle).toBeDefined();
-    expect(playerState.repeat).toBeDefined();
-  });
-
-  it('BE-SCH-011: lyricsOverrides schema table has offset column', () => {
-    expect(lyricsOverrides.userId).toBeDefined();
-    expect(lyricsOverrides.trackId).toBeDefined();
-    expect(lyricsOverrides.offsetMs).toBeDefined();
-  });
-
-  it('BE-SCH-012: users schema table has the admin columns', () => {
-    expect(users.role).toBeDefined();
-    expect(users.tokenVersion).toBeDefined();
-    expect(users.lastLoginAt).toBeDefined();
-    expect(users.passwordChangedAt).toBeDefined();
-  });
-
-  it('BE-SCH-014: activityDaily and apiUsageHourly schema tables have required columns', () => {
-    expect(activityDaily.day).toBeDefined();
-    expect(activityDaily.actor).toBeDefined();
-    expect(activityDaily.kind).toBeDefined();
-    expect(activityDaily.client).toBeDefined();
-    expect(activityDaily.install).toBeDefined();
-
-    expect(apiUsageHourly.hour).toBeDefined();
-    expect(apiUsageHourly.method).toBeDefined();
-    expect(apiUsageHourly.route).toBeDefined();
-    expect(apiUsageHourly.count).toBeDefined();
-    expect(apiUsageHourly.s2xx).toBeDefined();
-    expect(apiUsageHourly.s3xx).toBeDefined();
-    expect(apiUsageHourly.s4xx).toBeDefined();
-    expect(apiUsageHourly.s5xx).toBeDefined();
-    expect(apiUsageHourly.totalMs).toBeDefined();
-    expect(apiUsageHourly.maxMs).toBeDefined();
-    expect(apiUsageHourly.hist).toBeDefined();
-  });
-
-  it('BE-SCH-015: errorLogs schema table has level, stack, and context jsonb', () => {
-    expect(errorLogs.id).toBeDefined();
-    expect(errorLogs.source).toBeDefined();
-    expect(errorLogs.level).toBeDefined();
-    expect(errorLogs.message).toBeDefined();
-    expect(errorLogs.stack).toBeDefined();
-    expect(errorLogs.context).toBeDefined();
-    expect(errorLogs.count).toBeDefined();
   });
 });

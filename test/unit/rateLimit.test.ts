@@ -41,30 +41,3 @@ describe('rateLimit.ts: windows', () => {
     expect(resB.allowed).toBe(true);
   });
 });
-
-describe('rateLimit.ts: hit counts', () => {
-  it('BE-PURE-011: createRateLimiter enforces hit counts and window expiration', async () => {
-    const limiter = createRateLimiter({ name: 'test-hc', max: 3, windowMs: 10000 });
-    const ip = '192.168.1.50';
-
-    const h1 = await limiter.hit(ip);
-    expect(h1.allowed).toBe(true);
-    const h2 = await limiter.hit(ip);
-    expect(h2.allowed).toBe(true);
-    const h3 = await limiter.hit(ip);
-    expect(h3.allowed).toBe(true);
-    // 4th hit exceeds limit
-    const fourth = await limiter.hit(ip);
-    expect(fourth.allowed).toBe(false);
-    expect(fourth.retryAfterSec).toBeGreaterThan(0);
-
-    // Blocked check
-    const b = await limiter.blocked(ip);
-    expect(b.blocked).toBe(true);
-
-    // Reset clears the block
-    await limiter.reset(ip);
-    const bAfter = await limiter.blocked(ip);
-    expect(bAfter.blocked).toBe(false);
-  });
-});

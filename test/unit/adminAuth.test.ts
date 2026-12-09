@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { requireAdmin, signAdminToken } from '../../src/middleware/adminAuth.js';
+import { signAdminToken } from '../../src/middleware/adminAuth.js';
 import { createAdminUser } from '../factories.js';
 import jwt from 'jsonwebtoken';
 import { config } from '../../src/config.js';
@@ -16,9 +16,5 @@ describe('Admin Authentication Utilities', () => {
     const decoded = jwt.verify(token, adminKey, { audience: 'sonare-admin' }) as jwt.JwtPayload;
     expect(decoded.sub).toBe(admin.id);
     expect(decoded.ver).toBe(admin.tokenVersion);
-  });
-
-  it('BE-ADMAUTH-002: requireAdmin middleware exports successfully', () => {
-    expect(typeof requireAdmin).toBe('function');
   });
 });

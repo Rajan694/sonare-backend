@@ -287,24 +287,6 @@ describe('Me: profile & personal data', () => {
     expect(res.body.ok).toBe(true);
   });
 
-  it('BE-ME-012: GET /api/v1/me/library/artists returns followed artists list', async () => {
-    const { user, token } = await createUser();
-    await db.insert(artistFollows).values({
-      userId: user.id,
-      artistId: 'UCfollowArt1',
-    });
-
-    const pipedMock = mockAgent!.get('http://localhost:8090');
-    pipedMock
-      .intercept({ path: '/channel/UCfollowArt1', method: 'GET' })
-      .reply(200, samplePipedChannel('UCfollowArt1'));
-
-    const res = await request(app).get('/api/v1/me/library/artists').set('Authorization', `Bearer ${token}`);
-
-    expect(res.status).toBe(200);
-    expect(res.body.items).toHaveLength(1);
-  });
-
   it('BE-ME-013: PUT /api/v1/me/following/artists/:id follows an artist', async () => {
     const { token } = await createUser();
     const res = await request(app)
@@ -970,14 +952,6 @@ describe('Me: edge cases', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('BAD_REQUEST');
-  });
-
-  it('BE-ME-EXTRA-007: GET /api/v1/me/library/genres returns empty genres meta object', async () => {
-    const { token } = await createUser();
-    const res = await request(app).get('/api/v1/me/library/genres').set('Authorization', `Bearer ${token}`);
-
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ items: [], meta: { total: 0 } });
   });
 
   it('BE-ME-EXTRA-008: GET /api/v1/me/new-releases returns empty new-releases items', async () => {

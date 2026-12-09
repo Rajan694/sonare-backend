@@ -12,18 +12,6 @@ describe('ids.ts Comprehensive Suite', () => {
     expect(() => idHelpers.extractYtId('sonare:12345')).toThrow();
   });
 
-  it('BE-IDS-003: prefixLocal adds local: prefix', () => {
-    expect(idHelpers.prefixLocal('hash123')).toBe('local:hash123');
-  });
-
-  it('BE-IDS-004: prefixSonare adds sonare: prefix', () => {
-    expect(idHelpers.prefixSonare('pl_123')).toBe('sonare:pl_123');
-  });
-
-  it('BE-IDS-005: prefixYt prepends yt: prefix', () => {
-    expect(idHelpers.prefixYt('dQw4w9WgXcQ')).toBe('yt:dQw4w9WgXcQ');
-  });
-
   it('BE-IDS-006: extractChannelIdFromUrl parses various channel url patterns', () => {
     expect(idHelpers.extractChannelIdFromUrl('/channel/UCuAXFkgsw1L7xaCfnd5JJOw')).toBe('UCuAXFkgsw1L7xaCfnd5JJOw');
     expect(idHelpers.extractChannelIdFromUrl('https://youtube.com/channel/UC123456')).toBe('UC123456');
