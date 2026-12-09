@@ -10,6 +10,10 @@ export const SUPPORTED_LANGUAGES = [
   // Each name is written in its own language, so people can find theirs whatever is showing now.
   { code: 'en', name: 'English' },
   { code: 'hi', name: 'हिन्दी' },
+  { code: 'es', name: 'Español' },
+  { code: 'pt', name: 'Português' },
+  { code: 'bn', name: 'বাংলা' },
+  { code: 'pa', name: 'ਪੰਜਾਬੀ' },
 ] as const;
 
 export type LanguageCode = (typeof SUPPORTED_LANGUAGES)[number]['code'];

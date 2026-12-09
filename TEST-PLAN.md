@@ -90,6 +90,10 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-EMAIL-028` | `POST /api/v1/auth/register`            | Falls back to English when Accept-Language header names only unsupported languages.                         |
 | `BE-EMAIL-029` | `POST /api/v1/auth/resend-verification` | Stored language setting takes precedence over Accept-Language header.                                       |
 | `BE-EMAIL-030` | `POST /api/v1/auth/*`                   | Both English and Hindi emails contain the 6-digit code and link in text and html.                           |
+| `BE-EMAIL-031` | `POST /api/v1/auth/resend-verification` | Sends Spanish subject and body when the user's setting is 'es'.                                             |
+| `BE-EMAIL-032` | `POST /api/v1/auth/resend-verification` | Sends Bengali subject and body when the user's setting is 'bn'.                                             |
+| `BE-EMAIL-033` | `POST /api/v1/auth/register`            | Accept-Language 'pt-BR' picks Portuguese for the verify email.                                              |
+| `BE-EMAIL-034` | `POST /api/v1/auth/forgot-password`     | Sends Punjabi subject and body when the user's setting is 'pa'.                                             |
 
 ---
 

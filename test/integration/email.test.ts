@@ -516,4 +516,73 @@ describe('Email verification and password reset', () => {
     expect(hiMail.text).toContain('/reset-password?token=');
     expect(hiMail.html).toContain('/reset-password?token=');
   });
+
+  it('BE-EMAIL-031: a user whose language is es gets the verify email in Spanish (subject and body)', async () => {
+    const { user, token } = await createUser({ email: 'es_user@example.com' });
+    await db.insert(userSettings).values({ userId: user.id, language: 'es' });
+    sendMail.mockClear();
+
+    const res = await request(app).post('/api/v1/auth/resend-verification').set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const sent = sendMail.mock.calls[0][0];
+    expect(sent.subject).toBe('Verifica tu dirección de correo de Sonare');
+    expect(sent.text).toContain('Tu código de verificación es');
+    expect(sent.html).toContain('lang="es"');
+    expect(sent.html).toContain('Verificar correo');
+    expect(sent.html).toContain('Sonare');
+  });
+
+  it('BE-EMAIL-032: a user whose language is bn gets the verify email in Bengali (subject and body)', async () => {
+    const { user, token } = await createUser({ email: 'bn_user@example.com' });
+    await db.insert(userSettings).values({ userId: user.id, language: 'bn' });
+    sendMail.mockClear();
+
+    const res = await request(app).post('/api/v1/auth/resend-verification').set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const sent = sendMail.mock.calls[0][0];
+    expect(sent.subject).toBe('আপনার Sonare ইমেইল ঠিকানা যাচাই করুন');
+    expect(sent.text).toContain('আপনার যাচাইকরণ কোড');
+    expect(sent.html).toContain('lang="bn"');
+    expect(sent.html).toContain('ইমেইল যাচাই করুন');
+    expect(sent.html).toContain('Sonare');
+    expect(sent.subject).not.toMatch(/।$/);
+  });
+
+  it('BE-EMAIL-033: Accept-Language pt-BR picks Portuguese for the verify email', async () => {
+    sendMail.mockClear();
+    const res = await request(app)
+      .post('/api/v1/auth/register')
+      .set('Accept-Language', 'pt-BR,en;q=0.5')
+      .send({ email: 'accept_pt@example.com', password: 'password123', displayName: 'Accept PT' });
+    expect(res.status).toBe(201);
+
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const sent = sendMail.mock.calls[0][0];
+    expect(sent.subject).toBe('Verifique seu endereço de e-mail do Sonare');
+    expect(sent.text).toContain('Seu código de verificação é');
+    expect(sent.html).toContain('lang="pt"');
+    expect(sent.html).toContain('Sonare');
+  });
+
+  it('BE-EMAIL-034: a user whose language is pa gets the reset email in Punjabi (subject and body)', async () => {
+    const { user } = await createUser({ email: 'pa_user@example.com' });
+    await db.insert(userSettings).values({ userId: user.id, language: 'pa' });
+    sendMail.mockClear();
+
+    const forgot = await request(app).post('/api/v1/auth/forgot-password').send({ email: 'pa_user@example.com' });
+    expect(forgot.status).toBe(200);
+
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const sent = sendMail.mock.calls[0][0];
+    expect(sent.subject).toBe('ਆਪਣਾ Sonare ਪਾਸਵਰਡ ਰੀਸੈਟ ਕਰੋ');
+    expect(sent.text).toContain('ਤੁਹਾਡਾ ਰੀਸੈਟ ਕੋਡ');
+    expect(sent.html).toContain('lang="pa"');
+    expect(sent.html).toContain('ਪਾਸਵਰਡ ਰੀਸੈਟ ਕਰੋ');
+    expect(sent.html).toContain('Sonare');
+    expect(sent.subject).not.toMatch(/।$/);
+  });
 });
