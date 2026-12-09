@@ -887,7 +887,7 @@ describe('Me: edge cases', () => {
       .set('Authorization', `Bearer ${token}`);
 
     expect(res.status).toBe(404);
-    expect(res.body.error.code).toBe('NOT_FOUND');
+    expect(res.body.error.code).toBe('PLAYLIST_NOT_FOUND');
   });
 
   it('BE-ME-EXTRA-002: PATCH /api/v1/me/playlists/:id returns 404 for playlist owned by another user', async () => {
@@ -927,7 +927,7 @@ describe('Me: edge cases', () => {
     const res = await request(app).post('/api/v1/me/playlists').set('Authorization', `Bearer ${token}`).send({});
 
     expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe('BAD_REQUEST');
+    expect(res.body.error.code).toBe('PLAYLIST_NAME_MISSING');
   });
 
   it('BE-ME-EXTRA-005: POST /api/v1/me/playlists/:id/tracks rejects non-array trackIds with 400', async () => {
@@ -1525,7 +1525,10 @@ describe('Me: request validation', () => {
       .send({ name: 'x'.repeat(101) });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toEqual({ code: 'BAD_REQUEST', message: 'Playlist name must be at most 100 characters' });
+    expect(res.body.error).toEqual({
+      code: 'PLAYLIST_NAME_TOO_LONG',
+      message: 'Playlist name must be at most 100 characters',
+    });
     expect(await db.select().from(playlists).where(eq(playlists.userId, user.id))).toHaveLength(0);
   });
 
@@ -1538,7 +1541,7 @@ describe('Me: request validation', () => {
       .send({ description: 'd'.repeat(501) });
 
     expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe('BAD_REQUEST');
+    expect(res.body.error.code).toBe('DESCRIPTION_TOO_LONG');
     const [stored] = await db.select().from(playlists).where(eq(playlists.id, pl.id));
     expect(stored.description).toBeNull();
   });

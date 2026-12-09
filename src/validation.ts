@@ -4,12 +4,25 @@ import { BadRequestError } from './errors.js';
 import { isLanguageCode, type LanguageCode } from './shared/i18n/languages.js';
 
 // Request validation. Both helpers throw BadRequestError with the first issue's message,
-// which the error handler turns into 400 BAD_REQUEST.
+// which the error handler turns into 400 BAD_REQUEST, or into the message's own code (see coded).
+
+const codeOfMessage = new Map<string, string>();
+
+/**
+ * A validation message people see in the apps, with a code of its own (e.g. PASSWORD_TOO_SHORT)
+ * so the apps can show it in the app language. The English message stays for logs and older builds.
+ * The code goes with the text, so any schema using the same message gets the same code.
+ */
+export const coded = (code: string, message: string): string => {
+  codeOfMessage.set(message, code);
+  return message;
+};
 
 const parse = <T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, input: unknown): T => {
   const parsed = schema.safeParse(input);
   if (!parsed.success) {
-    throw new BadRequestError(parsed.error.issues[0]?.message ?? 'Invalid request');
+    const message = parsed.error.issues[0]?.message ?? 'Invalid request';
+    throw new BadRequestError(message, codeOfMessage.get(message));
   }
   return parsed.data;
 };

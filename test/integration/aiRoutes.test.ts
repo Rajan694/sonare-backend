@@ -203,6 +203,7 @@ describe('AI routes', () => {
     expect(limited.status).toBe(429);
     expect(limited.body.error.code).toBe('RATE_LIMITED');
     expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
+    expect(limited.body.error.retryAfter).toBe(Number(limited.headers['retry-after']));
   });
 
   it('BE-AI-022: /ai/titles answers stored fixes at once, queues the rest, and the worker fills them in', async () => {

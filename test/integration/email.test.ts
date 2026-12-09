@@ -197,7 +197,7 @@ describe('Email verification and password reset', () => {
 
     const reset = await request(app).post('/api/v1/auth/reset-password').send({ token: 'abc', password: 'seven77' });
     expect(reset.status).toBe(400);
-    expect(reset.body.error.code).toBe('BAD_REQUEST');
+    expect(reset.body.error.code).toBe('PASSWORD_TOO_SHORT');
   });
 
   it('BE-EMAIL-011: forgot-password is limited to 3 requests per email per hour', async () => {
@@ -355,7 +355,7 @@ describe('Email verification and password reset', () => {
     const reg = await register();
     const bad = await verifyCode(reg.body.accessToken, '12ab56');
     expect(bad.status).toBe(400);
-    expect(bad.body.error.code).toBe('BAD_REQUEST');
+    expect(bad.body.error.code).toBe('CODE_FORMAT');
   });
 
   const resetCode = (email: string, code: string) =>

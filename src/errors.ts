@@ -1,9 +1,12 @@
 export class BadRequestError extends Error {
   public status: number;
-  constructor(message: string) {
+  /** BAD_REQUEST, or a code of its own for a mistake the apps explain in their own language. */
+  public code: string;
+  constructor(message: string, code = 'BAD_REQUEST') {
     super(message);
     this.name = 'BadRequestError';
     this.status = 400;
+    this.code = code;
   }
 }
 

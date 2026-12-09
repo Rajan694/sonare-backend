@@ -25,7 +25,7 @@ import { forgetYouMayLike } from '../services/ai/features.js';
 import { normalizeChannelToArtist, normalizePlaylistToAlbum, normalizeStreamToTrack } from '../normalize/index.js';
 import crypto from 'node:crypto';
 import { z } from 'zod';
-import { languageCode, parseBody, parseQuery, queryInt } from '../validation.js';
+import { coded, languageCode, parseBody, parseQuery, queryInt } from '../validation.js';
 import type { LanguageCode } from '../shared/i18n/languages.js';
 import {
   parseTrackMeta,
@@ -78,9 +78,11 @@ const notPlayedLatelyQuery = z.object({ limit: queryInt(1, 50).default(20) });
 const playlistName = z
   .string({ required_error: 'Missing playlist name', invalid_type_error: 'Playlist name must be text' })
   .trim()
-  .min(1, 'Missing playlist name')
-  .max(100, 'Playlist name must be at most 100 characters');
-const playlistDescription = z.string().max(500, 'Description must be at most 500 characters');
+  .min(1, coded('PLAYLIST_NAME_MISSING', 'Missing playlist name'))
+  .max(100, coded('PLAYLIST_NAME_TOO_LONG', 'Playlist name must be at most 100 characters'));
+const playlistDescription = z
+  .string()
+  .max(500, coded('DESCRIPTION_TOO_LONG', 'Description must be at most 500 characters'));
 // `offline` predates the contract's local | synced | online and is still accepted.
 const createPlaylistSchema = z.object({
   name: playlistName,
@@ -199,8 +201,8 @@ const profileSchema = z.object({
   displayName: z
     .string({ required_error: 'Missing displayName' })
     .trim()
-    .min(1, 'Enter a name')
-    .max(100, 'Name must be at most 100 characters'),
+    .min(1, coded('NAME_MISSING', 'Enter a name'))
+    .max(100, coded('NAME_TOO_LONG', 'Name must be at most 100 characters')),
 });
 const deleteAccountSchema = z.object({ password: z.string({ required_error: 'Enter your password' }).min(1).max(128) });
 
@@ -955,7 +957,7 @@ meRouter.get('/playlists/:id', async (req, res) => {
     .limit(1);
 
   if (!p) {
-    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Playlist not found' } });
+    res.status(404).json({ error: { code: 'PLAYLIST_NOT_FOUND', message: 'Playlist not found' } });
     return;
   }
 
@@ -985,7 +987,7 @@ meRouter.get('/playlists/:id/tracks', async (req, res) => {
     .limit(1);
 
   if (!p) {
-    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Playlist not found' } });
+    res.status(404).json({ error: { code: 'PLAYLIST_NOT_FOUND', message: 'Playlist not found' } });
     return;
   }
 
@@ -1022,7 +1024,7 @@ meRouter.patch('/playlists/:id', async (req, res) => {
     .returning();
 
   if (!updated) {
-    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Playlist not found' } });
+    res.status(404).json({ error: { code: 'PLAYLIST_NOT_FOUND', message: 'Playlist not found' } });
     return;
   }
 
@@ -1054,7 +1056,7 @@ meRouter.post('/playlists/:id/tracks', async (req, res) => {
   const playlistId = req.params.id;
 
   if (!(await ownsPlaylist(req.user!.id, playlistId))) {
-    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Playlist not found' } });
+    res.status(404).json({ error: { code: 'PLAYLIST_NOT_FOUND', message: 'Playlist not found' } });
     return;
   }
 
@@ -1099,7 +1101,7 @@ meRouter.delete('/playlists/:id/tracks', async (req, res) => {
   const { entryIds, index, trackIds } = parseBody(removeTracksSchema, req);
   const playlistId = req.params.id;
   if (!(await ownsPlaylist(req.user!.id, playlistId))) {
-    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Playlist not found' } });
+    res.status(404).json({ error: { code: 'PLAYLIST_NOT_FOUND', message: 'Playlist not found' } });
     return;
   }
 
@@ -1139,7 +1141,7 @@ meRouter.patch('/playlists/:id/tracks/order', async (req, res) => {
 
   const playlistId = req.params.id;
   if (!(await ownsPlaylist(req.user!.id, playlistId))) {
-    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Playlist not found' } });
+    res.status(404).json({ error: { code: 'PLAYLIST_NOT_FOUND', message: 'Playlist not found' } });
     return;
   }
 

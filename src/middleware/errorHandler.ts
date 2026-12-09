@@ -35,7 +35,7 @@ export const errorHandler = (err: unknown, req: Request, res: Response, _next: N
 
   if (err instanceof BadRequestError) {
     res.status(err.status).json({
-      error: { code: 'BAD_REQUEST', message: err.message },
+      error: { code: err.code, message: err.message },
     });
     return;
   }

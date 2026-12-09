@@ -7,7 +7,7 @@ import { users, refreshTokens, userSettings } from '../db/schema.js';
 import { forgetAuthUser, signAccessToken, generateRefreshToken, hashToken, requireAuth } from '../middleware/auth.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
 import { config } from '../config.js';
-import { languageCode, parseBody } from '../validation.js';
+import { coded, languageCode, parseBody } from '../validation.js';
 import { mailConfigured, sendMail, verifyEmailMessage, resetPasswordMessage, mailLanguage } from '../services/mail.js';
 import { MailError } from '../errors.js';
 import {
@@ -38,11 +38,11 @@ const forgotEmailLimiter = createRateLimiter({ name: 'forgot-email', max: 3, win
 const resetCodeLimiter = createRateLimiter({ name: 'reset-code', max: 10, windowMs: 15 * 60_000 });
 const changePasswordLimiter = createRateLimiter({ name: 'change-password', max: 5, windowMs: 15 * 60_000 });
 
-const email = z.string().trim().toLowerCase().email('Enter a valid email address');
+const email = z.string().trim().toLowerCase().email(coded('INVALID_EMAIL', 'Enter a valid email address'));
 const password = z
   .string()
-  .min(8, 'Password must be at least 8 characters')
-  .max(128, 'Password must be at most 128 characters');
+  .min(8, coded('PASSWORD_TOO_SHORT', 'Password must be at least 8 characters'))
+  .max(128, coded('PASSWORD_TOO_LONG', 'Password must be at most 128 characters'));
 const token = z.string().min(1, 'Missing token');
 
 const registerSchema = z.object({
@@ -59,7 +59,7 @@ const verifySchema = z.object({ token });
 const emailCode = z
   .string()
   .transform((v) => v.replace(/[\s-]/g, ''))
-  .pipe(z.string().regex(/^\d{6}$/, 'Enter the 6-digit code from the email'));
+  .pipe(z.string().regex(/^\d{6}$/, coded('CODE_FORMAT', 'Enter the 6-digit code from the email')));
 const verifyCodeSchema = z.object({ code: emailCode });
 const resetCodeSchema = z.object({ email, code: emailCode });
 const changePasswordSchema = z.object({ currentPassword: z.string().min(1).max(128), newPassword: password });
@@ -71,7 +71,11 @@ const logoutSchema = z.object({ refreshToken: z.string().max(500).optional() });
 const rateLimited = (res: Response, retryAfterSec: number) => {
   res.setHeader('Retry-After', String(retryAfterSec));
   res.status(429).json({
-    error: { code: 'RATE_LIMITED', message: `Too many attempts. Try again in ${Math.ceil(retryAfterSec / 60)} min.` },
+    error: {
+      code: 'RATE_LIMITED',
+      message: `Too many attempts. Try again in ${Math.ceil(retryAfterSec / 60)} min.`,
+      retryAfter: retryAfterSec,
+    },
   });
 };
 
@@ -141,7 +145,7 @@ authRouter.post('/register', async (req, res) => {
 
   const body = parseBody(registerSchema, req);
   if (await findUserByEmail(body.email)) {
-    res.status(409).json({ error: { code: 'CONFLICT', message: 'Email already registered' } });
+    res.status(409).json({ error: { code: 'EMAIL_TAKEN', message: 'Email already registered' } });
     return;
   }
 
@@ -173,7 +177,7 @@ authRouter.post('/login', async (req, res) => {
   // The admin account signs in on /admin only.
   if (!user || user.role !== 'user' || !(await bcrypt.compare(body.password, user.passwordHash))) {
     await loginLimiter.hit(limitKey);
-    res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Invalid credentials' } });
+    res.status(401).json({ error: { code: 'INVALID_CREDENTIALS', message: 'Invalid credentials' } });
     return;
   }
 

@@ -6,54 +6,55 @@ This document maps all backend test IDs to their specifications, assertions, and
 
 ## 1. Authentication & Session Management
 
-| Test ID             | Method / Scope               | Description & Assertions                                                          |
-| :------------------ | :--------------------------- | :-------------------------------------------------------------------------------- |
-| `BE-AUTH-001`       | `POST /api/v1/auth/register` | Registers new user; returns 201 with accessToken, refreshToken, and user object.  |
-| `BE-AUTH-002`       | `POST /api/v1/auth/register` | Rejects registration with missing email (400 BAD_REQUEST).                        |
-| `BE-AUTH-003`       | `POST /api/v1/auth/register` | Rejects registration with missing password (400 BAD_REQUEST).                     |
-| `BE-AUTH-004`       | `POST /api/v1/auth/register` | Rejects registration with missing displayName (400 BAD_REQUEST).                  |
-| `BE-AUTH-005`       | `POST /api/v1/auth/register` | Rejects duplicate email registration with 409 CONFLICT.                           |
-| `BE-AUTH-006`       | `POST /api/v1/auth/login`    | Validates credentials; returns 200 with tokens and user profile.                  |
-| `BE-AUTH-007`       | `POST /api/v1/auth/login`    | Rejects non-existent email with 401 UNAUTHORIZED.                                 |
-| `BE-AUTH-008`       | `POST /api/v1/auth/login`    | Rejects invalid password with 401 UNAUTHORIZED.                                   |
-| `BE-AUTH-009`       | `POST /api/v1/auth/login`    | Rejects login missing email with 400 BAD_REQUEST.                                 |
-| `BE-AUTH-010`       | `POST /api/v1/auth/login`    | Rejects login missing password with 400 BAD_REQUEST.                              |
-| `BE-AUTH-011`       | `POST /api/v1/auth/refresh`  | Rotates refreshToken, issues new accessToken, deletes the spent row.              |
-| `BE-AUTH-012`       | `POST /api/v1/auth/refresh`  | Rejects refresh request missing refreshToken with 400 BAD_REQUEST.                |
-| `BE-AUTH-013`       | `POST /api/v1/auth/refresh`  | Rejects invalid or expired refresh token with 401 UNAUTHORIZED.                   |
-| `BE-AUTH-014`       | `POST /api/v1/auth/refresh`  | Rejects refresh attempt for deleted user with 401 UNAUTHORIZED.                   |
-| `BE-AUTH-015`       | `POST /api/v1/auth/logout`   | Deletes the refresh token row and returns ok: true.                               |
-| `BE-AUTH-016`       | `POST /api/v1/auth/logout`   | Gracefully handles empty logout request without error.                            |
-| `BE-AUTH-017`       | `requireAuth` middleware     | Rejects requests with missing Authorization header (401 UNAUTHORIZED).            |
-| `BE-AUTH-018`       | `requireAuth` middleware     | Rejects requests with non-Bearer Authorization scheme (401 UNAUTHORIZED).         |
-| `BE-AUTH-019`       | `requireAuth` middleware     | Rejects requests with invalid JWT structure or signature (401 UNAUTHORIZED).      |
-| `BE-AUTH-020`       | `signAccessToken`            | Generates valid signed JWT access token.                                          |
-| `BE-AUTH-021`       | `generateRefreshToken`       | Generates cryptographically strong random hex refresh token string.               |
-| `BE-AUTH-022`       | `POST /api/v1/auth/register` | Register with language 'hi' stores it in user_settings row.                       |
-| `BE-AUTH-023`       | `POST /api/v1/auth/register` | Register with unsupported language code returns 400 BAD_REQUEST.                  |
-| `BE-AUTH-024`       | `POST /api/v1/auth/register` | Register without language leaves user_settings language as null.                  |
-| `BE-AUTH-EXTRA-001` | `POST /api/v1/auth/login`    | Handles corrupted password hash in DB gracefully with 401 UNAUTHORIZED.           |
-| `BE-AUTH-EXTRA-002` | `requireAuth` middleware     | Rejects expired access token with 401 UNAUTHORIZED.                               |
-| `BE-AUTH-EXTRA-003` | `requireAuth` middleware     | Rejects token signed with unrecognized secret with 401 UNAUTHORIZED.              |
-| `BE-AUTH-EXTRA-004` | `POST /api/v1/auth/logout`   | Handles empty request body idempotently.                                          |
-| `BE-AUTH-BR-001`    | `POST /api/v1/auth/refresh`  | Verifies user lookup failure path during refresh rotation.                        |
-| `BE-AUTH-BR-002`    | `requireAuth` middleware     | Verifies user payload attachment to Express request object.                       |
-| `BE-AUTH-SEC-001`   | `POST /api/v1/auth/register` | Stored refresh token is the sha256 of the one returned to the client.             |
-| `BE-AUTH-SEC-002`   | `POST /api/v1/auth/login`    | Sixth wrong password for the same email in 15 minutes gives 429 with Retry-After. |
-| `BE-AUTH-SEC-003`   | `POST /api/v1/auth/login`    | A successful login resets the failed-attempt counter.                             |
-| `BE-AUTH-SEC-004`   | `requireAuth` middleware     | A known user is served from the 60 s id cache until forgotten.                    |
-| `BE-AUTH-SEC-005`   | `requireAuth` middleware     | forgetAuthUser makes a deleted user's next request fail with 401.                 |
-| `BE-AUTH-SEC-006`   | `POST /api/v1/auth/refresh`  | A refresh token older than 90 days is refused with 401.                           |
-| `BE-AUTH-SEC-007`   | `POST /api/v1/auth/refresh`  | Rotation deletes the spent row and leaves exactly one per session.                |
-| `BE-AUTH-SEC-008`   | refresh-token cleanup        | Removes revoked and 90-day-old rows, keeps live ones.                             |
-| `BE-SEC-001`        | CORS                         | Allows `http://localhost:<port>` origins outside production.                      |
-| `BE-SEC-002`        | CORS                         | `http://localhost.evil.com` gets no CORS header and no 500.                       |
-| `BE-SEC-003`        | CORS                         | Requests without an Origin header (mobile, curl) work.                            |
-| `BE-SEC-004`        | helmet                       | Security headers are set; cross-origin resource policy stays open for media.      |
-| `BE-SEC-005`        | error handler                | Unexpected errors return a generic 500 message, never the internal one.           |
-| `BE-SEC-006`        | error handler                | A malformed JSON body gets 400 BAD_REQUEST.                                       |
-| `BE-SEC-007`        | `GET /api/v1/healthz`        | Answers within 4 s with `piped: down` when Piped hangs.                           |
-| `BE-SEC-008`        | `GET /api/v1/healthz`        | Answers within 4 s when the TCP connect to Piped never completes.                 |
+| Test ID             | Method / Scope               | Description & Assertions                                                                                                  |
+| :------------------ | :--------------------------- | :------------------------------------------------------------------------------------------------------------------------ |
+| `BE-AUTH-001`       | `POST /api/v1/auth/register` | Registers new user; returns 201 with accessToken, refreshToken, and user object.                                          |
+| `BE-AUTH-002`       | `POST /api/v1/auth/register` | Rejects registration with missing email (400 BAD_REQUEST).                                                                |
+| `BE-AUTH-003`       | `POST /api/v1/auth/register` | Rejects registration with missing password (400 BAD_REQUEST).                                                             |
+| `BE-AUTH-004`       | `POST /api/v1/auth/register` | Rejects registration with missing displayName (400 BAD_REQUEST).                                                          |
+| `BE-AUTH-005`       | `POST /api/v1/auth/register` | Rejects duplicate email registration with 409 EMAIL_TAKEN.                                                                |
+| `BE-AUTH-006`       | `POST /api/v1/auth/login`    | Validates credentials; returns 200 with tokens and user profile.                                                          |
+| `BE-AUTH-007`       | `POST /api/v1/auth/login`    | Rejects non-existent email with 401 INVALID_CREDENTIALS.                                                                  |
+| `BE-AUTH-008`       | `POST /api/v1/auth/login`    | Rejects invalid password with 401 INVALID_CREDENTIALS.                                                                    |
+| `BE-AUTH-009`       | `POST /api/v1/auth/login`    | Rejects login missing email with 400 BAD_REQUEST.                                                                         |
+| `BE-AUTH-010`       | `POST /api/v1/auth/login`    | Rejects login missing password with 400 BAD_REQUEST.                                                                      |
+| `BE-AUTH-011`       | `POST /api/v1/auth/refresh`  | Rotates refreshToken, issues new accessToken, deletes the spent row.                                                      |
+| `BE-AUTH-012`       | `POST /api/v1/auth/refresh`  | Rejects refresh request missing refreshToken with 400 BAD_REQUEST.                                                        |
+| `BE-AUTH-013`       | `POST /api/v1/auth/refresh`  | Rejects invalid or expired refresh token with 401 UNAUTHORIZED.                                                           |
+| `BE-AUTH-014`       | `POST /api/v1/auth/refresh`  | Rejects refresh attempt for deleted user with 401 UNAUTHORIZED.                                                           |
+| `BE-AUTH-015`       | `POST /api/v1/auth/logout`   | Deletes the refresh token row and returns ok: true.                                                                       |
+| `BE-AUTH-016`       | `POST /api/v1/auth/logout`   | Gracefully handles empty logout request without error.                                                                    |
+| `BE-AUTH-017`       | `requireAuth` middleware     | Rejects requests with missing Authorization header (401 UNAUTHORIZED).                                                    |
+| `BE-AUTH-018`       | `requireAuth` middleware     | Rejects requests with non-Bearer Authorization scheme (401 UNAUTHORIZED).                                                 |
+| `BE-AUTH-019`       | `requireAuth` middleware     | Rejects requests with invalid JWT structure or signature (401 UNAUTHORIZED).                                              |
+| `BE-AUTH-020`       | `signAccessToken`            | Generates valid signed JWT access token.                                                                                  |
+| `BE-AUTH-021`       | `generateRefreshToken`       | Generates cryptographically strong random hex refresh token string.                                                       |
+| `BE-AUTH-022`       | `POST /api/v1/auth/register` | Register with language 'hi' stores it in user_settings row.                                                               |
+| `BE-AUTH-023`       | `POST /api/v1/auth/register` | Register with unsupported language code returns 400 BAD_REQUEST.                                                          |
+| `BE-AUTH-024`       | `POST /api/v1/auth/register` | Register without language leaves user_settings language as null.                                                          |
+| `BE-AUTH-025`       | `POST /api/v1/auth/register` | A short password and a bad email get codes of their own (PASSWORD_TOO_SHORT, INVALID_EMAIL) and keep the English message. |
+| `BE-AUTH-EXTRA-001` | `POST /api/v1/auth/login`    | Handles corrupted password hash in DB gracefully with 401 UNAUTHORIZED.                                                   |
+| `BE-AUTH-EXTRA-002` | `requireAuth` middleware     | Rejects expired access token with 401 UNAUTHORIZED.                                                                       |
+| `BE-AUTH-EXTRA-003` | `requireAuth` middleware     | Rejects token signed with unrecognized secret with 401 UNAUTHORIZED.                                                      |
+| `BE-AUTH-EXTRA-004` | `POST /api/v1/auth/logout`   | Handles empty request body idempotently.                                                                                  |
+| `BE-AUTH-BR-001`    | `POST /api/v1/auth/refresh`  | Verifies user lookup failure path during refresh rotation.                                                                |
+| `BE-AUTH-BR-002`    | `requireAuth` middleware     | Verifies user payload attachment to Express request object.                                                               |
+| `BE-AUTH-SEC-001`   | `POST /api/v1/auth/register` | Stored refresh token is the sha256 of the one returned to the client.                                                     |
+| `BE-AUTH-SEC-002`   | `POST /api/v1/auth/login`    | Sixth wrong password for the same email in 15 minutes gives 429 with Retry-After (also as error.retryAfter).              |
+| `BE-AUTH-SEC-003`   | `POST /api/v1/auth/login`    | A successful login resets the failed-attempt counter.                                                                     |
+| `BE-AUTH-SEC-004`   | `requireAuth` middleware     | A known user is served from the 60 s id cache until forgotten.                                                            |
+| `BE-AUTH-SEC-005`   | `requireAuth` middleware     | forgetAuthUser makes a deleted user's next request fail with 401.                                                         |
+| `BE-AUTH-SEC-006`   | `POST /api/v1/auth/refresh`  | A refresh token older than 90 days is refused with 401.                                                                   |
+| `BE-AUTH-SEC-007`   | `POST /api/v1/auth/refresh`  | Rotation deletes the spent row and leaves exactly one per session.                                                        |
+| `BE-AUTH-SEC-008`   | refresh-token cleanup        | Removes revoked and 90-day-old rows, keeps live ones.                                                                     |
+| `BE-SEC-001`        | CORS                         | Allows `http://localhost:<port>` origins outside production.                                                              |
+| `BE-SEC-002`        | CORS                         | `http://localhost.evil.com` gets no CORS header and no 500.                                                               |
+| `BE-SEC-003`        | CORS                         | Requests without an Origin header (mobile, curl) work.                                                                    |
+| `BE-SEC-004`        | helmet                       | Security headers are set; cross-origin resource policy stays open for media.                                              |
+| `BE-SEC-005`        | error handler                | Unexpected errors return a generic 500 message, never the internal one.                                                   |
+| `BE-SEC-006`        | error handler                | A malformed JSON body gets 400 BAD_REQUEST.                                                                               |
+| `BE-SEC-007`        | `GET /api/v1/healthz`        | Answers within 4 s with `piped: down` when Piped hangs.                                                                   |
+| `BE-SEC-008`        | `GET /api/v1/healthz`        | Answers within 4 s when the TCP connect to Piped never completes.                                                         |
 
 ### Email verification & password reset
 
@@ -80,7 +81,7 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-EMAIL-019` | `POST /api/v1/auth/verify-email-code`   | The emailed code verifies the signed-in account once; "123 456" is accepted.                                |
 | `BE-EMAIL-020` | `POST /api/v1/auth/verify-email-code`   | A wrong code gives 400 INVALID_CODE; after 5 wrong tries the code stops working.                            |
 | `BE-EMAIL-021` | `POST /api/v1/auth/verify-email-code`   | Codes expire, a new email replaces the code, and a code only works for its account.                         |
-| `BE-EMAIL-022` | `POST /api/v1/auth/verify-email-code`   | Needs a signed-in account (401) and six digits (400 BAD_REQUEST).                                           |
+| `BE-EMAIL-022` | `POST /api/v1/auth/verify-email-code`   | Needs a signed-in account (401) and six digits (400 CODE_FORMAT).                                           |
 | `BE-EMAIL-023` | `POST /api/v1/auth/verify-reset-code`   | The emailed reset code buys a reset token; reset-password then sets the new password; codes are single-use. |
 | `BE-EMAIL-024` | `POST /api/v1/auth/verify-reset-code`   | Wrong codes are refused, five end the code, unknown addresses and email-verify codes don't work.            |
 | `BE-EMAIL-025` | `POST /api/v1/auth/change-password`     | Needs the current password; other devices are signed out, this one gets a fresh session.                    |
@@ -261,7 +262,7 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-ME-EXTRA-001` | `GET /api/v1/me/playlists/:id`                          | Returns 404 for missing playlist.                                                                       |
 | `BE-ME-EXTRA-002` | `PATCH /api/v1/me/playlists/:id`                        | Returns 404 when attempting to edit another user's playlist.                                            |
 | `BE-ME-EXTRA-003` | `DELETE /api/v1/me/playlists/:id`                       | Returns 200 idempotently when playlist is not found.                                                    |
-| `BE-ME-EXTRA-004` | `POST /api/v1/me/playlists`                             | Rejects empty playlist name with 400 BAD_REQUEST.                                                       |
+| `BE-ME-EXTRA-004` | `POST /api/v1/me/playlists`                             | Rejects empty playlist name with 400 PLAYLIST_NAME_MISSING.                                             |
 | `BE-ME-EXTRA-005` | `POST /api/v1/me/playlists/:id/tracks`                  | Rejects non-array track IDs payload with 400 BAD_REQUEST.                                               |
 | `BE-ME-EXTRA-006` | `PATCH /api/v1/me/playlists/:id/tracks/order`           | Rejects missing from/to reorder indices with 400 BAD_REQUEST.                                           |
 | `BE-ME-EXTRA-007` | `GET /api/v1/me/library/genres`                         | Verifies genres placeholder response format.                                                            |
@@ -672,27 +673,27 @@ This document maps all backend test IDs to their specifications, assertions, and
 Every body and query is checked with zod (`src/validation.ts`); a bad request gets 400 `BAD_REQUEST`
 with the first problem as the message, and nothing is written.
 
-| Test ID      | Method / Scope                                | Description & Assertions                                                     |
-| :----------- | :-------------------------------------------- | :--------------------------------------------------------------------------- |
-| `BE-VAL-001` | `POST /api/v1/me/playlists`                   | Name over 100 characters → 400 with the length message; no playlist created. |
-| `BE-VAL-002` | `PATCH /api/v1/me/playlists/:id`              | Description over 500 characters → 400; stored description unchanged.         |
-| `BE-VAL-003` | `POST /api/v1/me/playlists/:id/tracks`        | An empty track id → 400; no tracks added.                                    |
-| `BE-VAL-004` | `DELETE /api/v1/me/playlists/:id/tracks`      | Negative index → 400; the playlist keeps its track.                          |
-| `BE-VAL-005` | `PATCH /api/v1/me/playlists/:id/tracks/order` | Non-numeric `from` → 400.                                                    |
-| `BE-VAL-006` | `PUT /api/v1/me/settings`                     | Unknown `streamQuality` → 400; the stored value stays.                       |
-| `BE-VAL-007` | `PUT /api/v1/me/player-state`                 | Unknown `repeat` mode → 400; no state row written.                           |
-| `BE-VAL-008` | `POST /api/v1/me/sync`                        | A play without `at` → 400; none of the plays recorded.                       |
-| `BE-VAL-009` | `GET /api/v1/me/recently-played`              | Non-numeric `limit` → 400.                                                   |
-| `BE-VAL-010` | `GET /api/v1/me/library/tracks`               | Unknown `sort` → 400.                                                        |
-| `BE-VAL-011` | `GET /api/v1/me/most-played`                  | `limit=0` → 400 "Must be at least 1".                                        |
-| `BE-VAL-013` | `PATCH /api/v1/tracks/:id/lyrics/offset`      | Non-numeric `offsetMs` → 400 "offsetMs must be a number".                    |
-| `BE-VAL-014` | `GET /api/v1/tracks/:id/lyrics`               | Unknown `prefer` → 400.                                                      |
-| `BE-VAL-015` | `GET /api/v1/search`                          | Unknown `type` → 400.                                                        |
-| `BE-VAL-016` | `GET /api/v1/search`                          | `q` over 200 characters → 400 with the length message.                       |
-| `BE-VAL-017` | `GET /api/v1/search/suggestions`              | Blank `q` → 400 "Missing query parameter: q".                                |
-| `BE-VAL-018` | `GET /api/v1/trending`                        | `limit=500` → 400 "Must be at most 100".                                     |
-| `BE-VAL-019` | `GET /api/v1/trending`                        | `region=India` → 400 "region must be a two-letter country code".             |
-| `BE-VAL-020` | `POST /api/v1/auth/logout`                    | Non-string `refreshToken` → 400.                                             |
+| Test ID      | Method / Scope                                | Description & Assertions                                                                             |
+| :----------- | :-------------------------------------------- | :--------------------------------------------------------------------------------------------------- |
+| `BE-VAL-001` | `POST /api/v1/me/playlists`                   | Name over 100 characters → 400 PLAYLIST_NAME_TOO_LONG with the English message; no playlist created. |
+| `BE-VAL-002` | `PATCH /api/v1/me/playlists/:id`              | Description over 500 characters → 400; stored description unchanged.                                 |
+| `BE-VAL-003` | `POST /api/v1/me/playlists/:id/tracks`        | An empty track id → 400; no tracks added.                                                            |
+| `BE-VAL-004` | `DELETE /api/v1/me/playlists/:id/tracks`      | Negative index → 400; the playlist keeps its track.                                                  |
+| `BE-VAL-005` | `PATCH /api/v1/me/playlists/:id/tracks/order` | Non-numeric `from` → 400.                                                                            |
+| `BE-VAL-006` | `PUT /api/v1/me/settings`                     | Unknown `streamQuality` → 400; the stored value stays.                                               |
+| `BE-VAL-007` | `PUT /api/v1/me/player-state`                 | Unknown `repeat` mode → 400; no state row written.                                                   |
+| `BE-VAL-008` | `POST /api/v1/me/sync`                        | A play without `at` → 400; none of the plays recorded.                                               |
+| `BE-VAL-009` | `GET /api/v1/me/recently-played`              | Non-numeric `limit` → 400.                                                                           |
+| `BE-VAL-010` | `GET /api/v1/me/library/tracks`               | Unknown `sort` → 400.                                                                                |
+| `BE-VAL-011` | `GET /api/v1/me/most-played`                  | `limit=0` → 400 "Must be at least 1".                                                                |
+| `BE-VAL-013` | `PATCH /api/v1/tracks/:id/lyrics/offset`      | Non-numeric `offsetMs` → 400 "offsetMs must be a number".                                            |
+| `BE-VAL-014` | `GET /api/v1/tracks/:id/lyrics`               | Unknown `prefer` → 400.                                                                              |
+| `BE-VAL-015` | `GET /api/v1/search`                          | Unknown `type` → 400.                                                                                |
+| `BE-VAL-016` | `GET /api/v1/search`                          | `q` over 200 characters → 400 with the length message.                                               |
+| `BE-VAL-017` | `GET /api/v1/search/suggestions`              | Blank `q` → 400 "Missing query parameter: q".                                                        |
+| `BE-VAL-018` | `GET /api/v1/trending`                        | `limit=500` → 400 "Must be at most 100".                                                             |
+| `BE-VAL-019` | `GET /api/v1/trending`                        | `region=India` → 400 "region must be a two-letter country code".                                     |
+| `BE-VAL-020` | `POST /api/v1/auth/logout`                    | Non-string `refreshToken` → 400.                                                                     |
 
 ---
 

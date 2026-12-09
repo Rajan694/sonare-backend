@@ -759,7 +759,7 @@ describe('Catalog: request validation', () => {
     const res = await request(app).get(`/api/v1/search?q=${'a'.repeat(201)}`);
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toEqual({ code: 'BAD_REQUEST', message: 'Search text must be at most 200 characters' });
+    expect(res.body.error).toEqual({ code: 'SEARCH_TOO_LONG', message: 'Search text must be at most 200 characters' });
   });
 
   it('BE-VAL-017: GET /api/v1/search/suggestions rejects blank search text', async () => {

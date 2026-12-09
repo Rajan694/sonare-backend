@@ -53,7 +53,7 @@ describe('Auth routes & token lifecycle', () => {
     expect(res.body.error.code).toBe('BAD_REQUEST');
   });
 
-  it('BE-AUTH-005: Register user rejects duplicate email with 409 CONFLICT', async () => {
+  it('BE-AUTH-005: Register user rejects duplicate email with 409 EMAIL_TAKEN', async () => {
     await createUser({ email: 'duplicate@example.com' });
     const res = await request(app).post('/api/v1/auth/register').send({
       email: 'duplicate@example.com',
@@ -61,7 +61,7 @@ describe('Auth routes & token lifecycle', () => {
       password: 'password123',
     });
     expect(res.status).toBe(409);
-    expect(res.body.error.code).toBe('CONFLICT');
+    expect(res.body.error.code).toBe('EMAIL_TAKEN');
   });
 
   it("BE-AUTH-022: Register with language 'hi' stores it in user_settings", async () => {
@@ -88,6 +88,19 @@ describe('Auth routes & token lifecycle', () => {
     expect(res.body.error.code).toBe('BAD_REQUEST');
   });
 
+  it('BE-AUTH-025: Register gives form mistakes codes of their own, keeping the English message', async () => {
+    const short = await request(app)
+      .post('/api/v1/auth/register')
+      .send({ email: 'short@example.com', displayName: 'Short', password: 'abc' });
+    expect(short.status).toBe(400);
+    expect(short.body.error).toEqual({ code: 'PASSWORD_TOO_SHORT', message: 'Password must be at least 8 characters' });
+
+    const email = await request(app)
+      .post('/api/v1/auth/register')
+      .send({ email: 'not-an-email', displayName: 'Bad', password: 'password123' });
+    expect(email.body.error).toEqual({ code: 'INVALID_EMAIL', message: 'Enter a valid email address' });
+  });
+
   it('BE-AUTH-024: Register without language leaves user_settings language as null', async () => {
     const res = await request(app).post('/api/v1/auth/register').send({
       email: 'reg_nolang@example.com',
@@ -111,23 +124,23 @@ describe('Auth routes & token lifecycle', () => {
     expect(res.body.user.email).toBe('login_ok@example.com');
   });
 
-  it('BE-AUTH-007: Login rejects non-existent email with 401 UNAUTHORIZED', async () => {
+  it('BE-AUTH-007: Login rejects non-existent email with 401 INVALID_CREDENTIALS', async () => {
     const res = await request(app).post('/api/v1/auth/login').send({
       email: 'nonexistent@example.com',
       password: 'password123',
     });
     expect(res.status).toBe(401);
-    expect(res.body.error.code).toBe('UNAUTHORIZED');
+    expect(res.body.error.code).toBe('INVALID_CREDENTIALS');
   });
 
-  it('BE-AUTH-008: Login rejects incorrect password with 401 UNAUTHORIZED', async () => {
+  it('BE-AUTH-008: Login rejects incorrect password with 401 INVALID_CREDENTIALS', async () => {
     await createUser({ email: 'wrong_pw@example.com' });
     const res = await request(app).post('/api/v1/auth/login').send({
       email: 'wrong_pw@example.com',
       password: 'wrong_password_attempt',
     });
     expect(res.status).toBe(401);
-    expect(res.body.error.code).toBe('UNAUTHORIZED');
+    expect(res.body.error.code).toBe('INVALID_CREDENTIALS');
   });
 
   it('BE-AUTH-009: Login rejects missing email with 400 BAD_REQUEST', async () => {
@@ -365,6 +378,8 @@ describe('Auth: refresh token hashing and rate limiting', () => {
     expect(blockedRes.status).toBe(429);
     expect(blockedRes.body.error.code).toBe('RATE_LIMITED');
     expect(blockedRes.headers['retry-after']).toBeDefined();
+    // The apps say how long to wait in their own language.
+    expect(blockedRes.body.error.retryAfter).toBe(Number(blockedRes.headers['retry-after']));
 
     // Even with correct password, still blocked while locked out
     const blockedCorrectRes = await request(app).post('/api/v1/auth/login').send({

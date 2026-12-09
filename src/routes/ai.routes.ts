@@ -2,7 +2,7 @@ import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/auth.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
-import { parseBody, parseQuery } from '../validation.js';
+import { coded, parseBody, parseQuery } from '../validation.js';
 import { AiUnavailableError } from '../errors.js';
 import { aiAvailable } from '../services/ai/providers.js';
 import {
@@ -31,6 +31,7 @@ const rateLimited = (res: Response, retryAfterSec: number) => {
     error: {
       code: 'RATE_LIMITED',
       message: `Too many AI requests. Try again in ${Math.ceil(retryAfterSec / 60)} min.`,
+      retryAfter: retryAfterSec,
     },
   });
 };
@@ -54,8 +55,8 @@ const searchQuery = z.object({
   q: z
     .string({ required_error: 'Missing query parameter: q', invalid_type_error: 'Missing query parameter: q' })
     .trim()
-    .min(2, 'Search text must be at least 2 characters')
-    .max(200, 'Search text must be at most 200 characters'),
+    .min(2, coded('SEARCH_TOO_SHORT', 'Search text must be at least 2 characters'))
+    .max(200, coded('SEARCH_TOO_LONG', 'Search text must be at most 200 characters')),
 });
 
 aiRouter.get('/ai/search', requireAuth, async (req, res) => {
@@ -70,10 +71,13 @@ aiRouter.get('/ai/search', requireAuth, async (req, res) => {
 
 const playlistBody = z.object({
   prompt: z
-    .string({ required_error: 'Describe the playlist', invalid_type_error: 'Describe the playlist' })
+    .string({
+      required_error: coded('AI_PROMPT_MISSING', 'Describe the playlist'),
+      invalid_type_error: 'Describe the playlist',
+    })
     .trim()
-    .min(3, 'Describe the playlist in a few more words')
-    .max(300, 'Keep the description under 300 characters'),
+    .min(3, coded('AI_PROMPT_TOO_SHORT', 'Describe the playlist in a few more words'))
+    .max(300, coded('AI_PROMPT_TOO_LONG', 'Keep the description under 300 characters')),
   count: z.number().int().min(10).max(40).default(25),
 });
 

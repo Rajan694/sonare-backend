@@ -65,7 +65,7 @@ describe('Admin: AI providers', () => {
   it('BE-AI-027: adding validates the fields', async () => {
     const res = await add({ name: '', baseUrl: 'ftp://x', apiKey: '', model: 'm' });
     expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe('BAD_REQUEST');
+    expect(res.body.error.code).toBe('NAME_MISSING');
     expect(listAiProviders()).toHaveLength(0);
   });
 

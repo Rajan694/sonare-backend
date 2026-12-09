@@ -93,7 +93,7 @@ describe('Admin: login, analytics & errors', () => {
     const res = await request(app).post('/api/v1/auth/login').send({ email: admin.email, password: rawPassword });
 
     expect(res.status).toBe(401);
-    expect(res.body.error.code).toBe('UNAUTHORIZED');
+    expect(res.body.error.code).toBe('INVALID_CREDENTIALS');
   });
 
   it('BE-ADMIN-010: overview user counts leave out the admin account', async () => {
