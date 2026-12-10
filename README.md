@@ -74,7 +74,7 @@ Development values are in `.env.example`, production ones in `.env.production.ex
 | `PORT`                  | `3010`                         | no                     | Listen port                                                                                               |
 | `DATABASE_URL`          | —                              | yes                    | Postgres connection URL                                                                                   |
 | `REDIS_URL`             | `redis://127.0.0.1:6379/1`     | no                     | Redis for the cache and rate limits                                                                       |
-| `PIPED_API_URL`         | `http://localhost:8090`        | yes                    | Piped API the catalog and streams come from                                                               |
+| `PIPED_API_URL`         | `http://localhost:8090`        | yes                    | Piped API the catalog and streams come from. Set `off` when production Piped runs on phones (the laptop/PC Piped URL is retired). |
 | `PIPED_KEY`             | unset                          | with a Funnel Piped    | Sent as `X-Sonare-Key` to the Piped host only; its gate checks it (`../sonare-piped-backend/funnel.sh`)   |
 | `PIPED_LOCAL_PROXY_URL` | unset                          | no                     | Development with Funnel on: the relay fetches Piped's proxy urls from here (e.g. `http://localhost:8091`) |
 | `JWT_SECRET`            | dev placeholder                | yes (≥ 32 chars)       | Signs access tokens; the server refuses the default in production                                         |
