@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import fs from 'node:fs';
 import net from 'node:net';
 import request from 'supertest';
 import { config } from '../../src/config.js';
@@ -17,6 +18,11 @@ import { db } from '../../src/db/index.js';
 import { artistFollows, favouriteTracks } from '../../src/db/schema.js';
 import { signStreamToken } from '../../src/services/token.js';
 import { PermanentCache } from '../../src/services/cache.js';
+
+/** What healthz should report: the version in package.json, whatever it's bumped to. */
+const PACKAGE_VERSION: string = JSON.parse(
+  fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
+).version;
 
 describe('Catalog & public endpoints', () => {
   // Tests point the backend at a dead Piped by changing the config, then put it back.
@@ -49,7 +55,7 @@ describe('Catalog & public endpoints', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       ok: true,
-      version: '1.0.0',
+      version: PACKAGE_VERSION,
       db: 'up',
       redis: 'up',
       piped: 'up',
