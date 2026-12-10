@@ -69,6 +69,7 @@
       "prettier --write --ignore-unknown",
       "eslint --fix --no-warn-ignored"
     ],
-    "*.{json,md,yml,yaml}": "prettier --write --ignore-unknown"
+    "*.{json,md,yml,yaml}": "prettier --write --ignore-unknown",
+    "{test/**,TEST-PLAN.md}": "node scripts/check-test-plan.mjs"
   }
 }
