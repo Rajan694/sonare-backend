@@ -630,6 +630,12 @@ describe('Catalog: trending, artwork & image proxy', () => {
     expect(res.headers['cache-control']).toBe('public, max-age=86400');
   });
 
+  it('BE-APP-014: a cover 404 answers the JSON error body, not an empty one', async () => {
+    const res = await request(app).get('/api/v1/playlists/sonare:missing/artwork');
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: { code: 'NOT_FOUND', message: 'Artwork not found' } });
+  });
+
   it('BE-APP-006: GET /api/v1/image/:token proxies image buffer from upstream', async () => {
     const targetUrl = 'https://images.mock/artwork.jpg';
     const token = signStreamToken(targetUrl, 3600000);

@@ -11,7 +11,7 @@ import { markPipedHostAnsweredByUrl, markPipedHostDownByUrl } from '../services/
 import { idHelpers } from '../ids.js';
 import { signStreamToken, verifyStreamToken } from '../services/token.js';
 import { placeholderPeaks, resamplePeaks, CANONICAL_BARS } from '../services/peaks.js';
-import { BadRequestError, NoAudioStreamError } from '../errors.js';
+import { BadRequestError, NoAudioStreamError, NotFoundError, RateLimitedError } from '../errors.js';
 import { getUserTrackFields } from '../db/userData.js';
 import { db } from '../db/index.js';
 import { playlistTracks } from '../db/schema.js';
@@ -123,8 +123,7 @@ const handlePlaylistArtwork = async (req: Request<{ id: string }>, res: Response
         return;
       }
     } catch {}
-    res.status(404).end();
-    return;
+    throw new NotFoundError('Artwork not found');
   }
 
   try {
@@ -134,8 +133,7 @@ const handlePlaylistArtwork = async (req: Request<{ id: string }>, res: Response
     const known = await albumThumbFor(playlistId);
     const source = known ?? (await CachedPiped.playlist(playlistId)).thumbnailUrl;
     if (!source) {
-      res.status(404).end();
-      return;
+      throw new NotFoundError('Artwork not found');
     }
 
     let thumbUrl = source;
@@ -153,7 +151,7 @@ const handlePlaylistArtwork = async (req: Request<{ id: string }>, res: Response
 
     redirectToImage(res, cdnImageUrl(thumbUrl)!);
   } catch {
-    res.status(404).end();
+    throw new NotFoundError('Artwork not found');
   }
 };
 
@@ -166,8 +164,7 @@ mediaRouter.get('/artists/:id/artwork', async (req, res) => {
     const size = req.query.size as string;
     const channel = await CachedPiped.channel(rawId);
     if (!channel.avatarUrl) {
-      res.status(404).end();
-      return;
+      throw new NotFoundError('Artwork not found');
     }
 
     let avatarUrl = channel.avatarUrl;
@@ -178,7 +175,7 @@ mediaRouter.get('/artists/:id/artwork', async (req, res) => {
 
     redirectToImage(res, cdnImageUrl(avatarUrl)!);
   } catch {
-    res.status(404).end();
+    throw new NotFoundError('Artwork not found');
   }
 });
 
@@ -276,9 +273,7 @@ mediaRouter.get('/tracks/:id/peaks', async (req, res) => {
 mediaRouter.put('/tracks/:id/peaks', requireAuth, async (req, res) => {
   const limit = await peaksUploadLimiter.hit(req.user?.id ?? req.ip ?? 'unknown');
   if (!limit.allowed) {
-    res.setHeader('Retry-After', String(limit.retryAfterSec));
-    res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many peaks uploads' } });
-    return;
+    throw new RateLimitedError('Too many peaks uploads', limit.retryAfterSec);
   }
 
   const { peaks } = parseBody(putPeaksSchema, req);

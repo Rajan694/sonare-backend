@@ -19,12 +19,10 @@ import {
   pipedHostControlTimeouts,
 } from '../services/pipedHostControl.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
+import { BadRequestError, NotFoundError, RateLimitedError } from '../errors.js';
 
-// The admin page's Piped hosts: mounted at /admin/piped-hosts behind requireAdmin (admin.routes.ts).
+// The admin page's Piped hosts: mounted at /admin/piped-hosts behind requireAdmin (admin/index.ts).
 export const adminPipedHostsRouter = Router();
-
-const notFound = (res: Response) =>
-  res.status(404).json({ error: { code: 'NOT_FOUND', message: 'No Piped host with that id' } });
 
 const patchSchema = z
   .object({
@@ -43,26 +41,28 @@ adminPipedHostsRouter.get('/', (_req, res) => {
 });
 
 adminPipedHostsRouter.patch('/:uuid', async (req, res) => {
-  if (!getPipedHost(req.params.uuid)) return notFound(res);
+  if (!getPipedHost(req.params.uuid)) throw noSuchHost();
   const body = parseBody(patchSchema, req);
   const updated = await updatePipedHost(req.params.uuid, body);
   res.json(pipedHostView(updated!));
 });
 
 adminPipedHostsRouter.delete('/:uuid', async (req, res) => {
-  if (!(await deletePipedHost(req.params.uuid))) return notFound(res);
+  if (!(await deletePipedHost(req.params.uuid))) throw noSuchHost();
   res.json({ ok: true });
 });
 
 adminPipedHostsRouter.post('/:uuid/check', async (req, res) => {
   const result = await checkPipedHost(req.params.uuid);
-  if (!result) return notFound(res);
+  if (!result) throw noSuchHost();
   res.json({ ...result, host: pipedHostView(getPipedHost(req.params.uuid)!) });
 });
 
 // ---- Remote control of the phone itself (services/pipedHostControl.ts) ----
 
 const actionLimiter = createRateLimiter({ name: 'piped-host-actions', max: 20, windowMs: 60_000 });
+
+const noSuchHost = () => new NotFoundError('No Piped host with that id');
 
 const upstream = (res: Response, code: 'UPSTREAM_UNAVAILABLE' | 'UPSTREAM_ERROR', message: string) =>
   res.status(502).json({ error: { code, message } });
@@ -72,7 +72,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 /** The phone's live status (GET /_sonare/status), or 502 when it can't be reached or read. */
 adminPipedHostsRouter.get('/:uuid/live', async (req, res) => {
   const host = getPipedHost(req.params.uuid);
-  if (!host) return notFound(res);
+  if (!host) throw noSuchHost();
   const r = await callPipedHost(host, 'GET', '/_sonare/status', pipedHostControlTimeouts.live);
   if (!r.reached) return upstream(res, 'UPSTREAM_UNAVAILABLE', r.error);
   if (r.statusCode !== 200) return upstream(res, 'UPSTREAM_ERROR', pipedHostAnswerError(r.statusCode));
@@ -88,16 +88,13 @@ adminPipedHostsRouter.get('/:uuid/live', async (req, res) => {
 adminPipedHostsRouter.post('/:uuid/actions/:action', async (req, res) => {
   const { action } = req.params;
   if (!isPipedHostAction(action)) {
-    return res
-      .status(400)
-      .json({ error: { code: 'BAD_REQUEST', message: 'action must be connect, disconnect, check or update' } });
+    throw new BadRequestError('action must be connect, disconnect, check or update');
   }
   const host = getPipedHost(req.params.uuid);
-  if (!host) return notFound(res);
+  if (!host) throw noSuchHost();
   const limit = await actionLimiter.hit(req.admin?.id ?? req.ip ?? 'unknown');
   if (!limit.allowed) {
-    res.setHeader('Retry-After', String(limit.retryAfterSec));
-    return res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many actions, try again shortly' } });
+    throw new RateLimitedError('Too many actions, try again shortly', limit.retryAfterSec);
   }
   const r = await callPipedHost(host, 'POST', `/_sonare/${action}`, pipedHostActionTimeoutMs(action));
   if (!r.reached) return upstream(res, 'UPSTREAM_UNAVAILABLE', r.error);

@@ -10,6 +10,67 @@ export class BadRequestError extends Error {
   }
 }
 
+export class NotFoundError extends Error {
+  public status: number;
+  public code: string;
+  constructor(message: string, code = 'NOT_FOUND') {
+    super(message);
+    this.name = 'NotFoundError';
+    this.status = 404;
+    this.code = code;
+  }
+}
+
+export class UnauthorizedError extends Error {
+  public status: number;
+  public code: string;
+  constructor(message: string, code = 'UNAUTHORIZED') {
+    super(message);
+    this.name = 'UnauthorizedError';
+    this.status = 401;
+    this.code = code;
+  }
+}
+
+export class ForbiddenError extends Error {
+  public status: number;
+  public code: string;
+  constructor(message: string, code = 'FORBIDDEN') {
+    super(message);
+    this.name = 'ForbiddenError';
+    this.status = 403;
+    this.code = code;
+  }
+}
+
+export class ConflictError extends Error {
+  public status: number;
+  public code: string;
+  constructor(message: string, code = 'CONFLICT') {
+    super(message);
+    this.name = 'ConflictError';
+    this.status = 409;
+    this.code = code;
+  }
+}
+
+export class RateLimitedError extends Error {
+  public status: number;
+  public code: string;
+  /** Seconds until the caller may retry; the handler sends it as Retry-After. */
+  public retryAfterSec: number;
+  /** Some callers put the wait in the body too (error.retryAfter), as auth and AI already did. */
+  public bodyRetryAfter: boolean;
+  constructor(message: string, retryAfterSec: number, options: { code?: string; bodyRetryAfter?: boolean } = {}) {
+    super(message);
+    this.name = 'RateLimitedError';
+    this.status = 429;
+    this.code = options.code ?? 'RATE_LIMITED';
+    this.retryAfterSec = retryAfterSec;
+    this.bodyRetryAfter = options.bodyRetryAfter ?? false;
+  }
+}
+
 export class NoAudioStreamError extends Error {
   public status: number;
   public code: string;

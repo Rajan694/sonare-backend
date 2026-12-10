@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { RateLimitedError } from '../errors.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
 import { CLIENTS, recordError } from '../services/telemetry.js';
 import { parseBody } from '../validation.js';
@@ -27,9 +28,7 @@ const reportSchema = z.object({
 clientErrorsRouter.post('/', async (req, res) => {
   const limit = await limiter.hit(req.ip ?? 'unknown');
   if (!limit.allowed) {
-    res.setHeader('Retry-After', String(limit.retryAfterSec));
-    res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many error reports' } });
-    return;
+    throw new RateLimitedError('Too many error reports', limit.retryAfterSec);
   }
 
   const r = parseBody(reportSchema, req);

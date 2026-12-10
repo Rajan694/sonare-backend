@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { NotFoundError } from '../errors.js';
 import { latestReleases } from '../services/releases.js';
 
 // The app builds of the latest GitHub release: the apps' update check reads the list, and a
@@ -14,8 +15,7 @@ releasesRouter.get('/releases/:id/download', async (req, res) => {
     ? (await latestReleases()).find((r) => r.id === req.params.id)
     : undefined;
   if (!release) {
-    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'No such download' } });
-    return;
+    throw new NotFoundError('No such download');
   }
   res.redirect(302, release.url);
 });

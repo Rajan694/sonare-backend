@@ -13,12 +13,10 @@ import {
 } from '../services/ai/providers.js';
 import { checkAiProvider } from '../services/ai/health.js';
 import { aiUsageReport } from '../services/ai/usage.js';
+import { NotFoundError } from '../errors.js';
 
-// The admin page's AI section: mounted at /admin/ai behind requireAdmin (admin.routes.ts).
+// The admin page's AI section: mounted at /admin/ai behind requireAdmin (admin/index.ts).
 export const adminAiRouter = Router();
-
-const notFound = (res: Response) =>
-  res.status(404).json({ error: { code: 'NOT_FOUND', message: 'No AI provider with that id' } });
 
 const listResponse = () => ({ providers: listAiProviders().map(aiProviderView), available: aiAvailable() });
 
@@ -77,7 +75,7 @@ adminAiRouter.post('/providers', async (req, res) => {
 
 adminAiRouter.patch('/providers/:id', async (req, res) => {
   const current = getAiProvider(req.params.id);
-  if (!current) return notFound(res);
+  if (!current) throw new NotFoundError('No AI provider with that id');
   const body = parseBody(patchSchema, req);
   const setup = (['baseUrl', 'apiKey', 'model'] as const).some((k) => body[k] !== undefined && body[k] !== current[k]);
   const turnedOn = body.enabled === true && !current.enabled;
@@ -88,14 +86,14 @@ adminAiRouter.patch('/providers/:id', async (req, res) => {
 });
 
 adminAiRouter.delete('/providers/:id', async (req, res) => {
-  if (!getAiProvider(req.params.id)) return notFound(res);
+  if (!getAiProvider(req.params.id)) throw new NotFoundError('No AI provider with that id');
   await deleteAiProvider(req.params.id);
   res.json({ ok: true });
 });
 
 adminAiRouter.post('/providers/:id/check', async (req, res) => {
   const result = await checkAiProvider(req.params.id);
-  if (!result) return notFound(res);
+  if (!result) throw new NotFoundError('No AI provider with that id');
   res.json({ ...result, provider: aiProviderView(getAiProvider(req.params.id)!) });
 });
 

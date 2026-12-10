@@ -11,7 +11,7 @@ import {
   resolveLyricsInScript,
 } from '../services/lyrics.js';
 import { Lrclib } from '../upstream/lrclib.js';
-import { LyricsUnavailableError, describeError } from '../errors.js';
+import { LyricsUnavailableError, NotFoundError, describeError } from '../errors.js';
 import { z } from 'zod';
 import { parseBody, parseQuery, queryInt } from '../validation.js';
 import { getCatalogItems, type TrackMeta } from '../services/catalogMeta.js';
@@ -159,8 +159,7 @@ lyricsRouter.get('/tracks/:id/lyrics', async (req, res) => {
     }
   }
   if (!resolved) {
-    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Lyrics not found' } });
-    return;
+    throw new NotFoundError('Lyrics not found');
   }
 
   const response: ResolvedLyrics = { ...resolved };

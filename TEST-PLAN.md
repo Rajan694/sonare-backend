@@ -421,6 +421,7 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-APP-011`    | `GET /api/v1/stream/:token`               | Handles 416 range past end with proper total size header.                                  |
 | `BE-APP-012`    | `GET /api/v1/lyrics/search`               | 502 LYRICS_UNAVAILABLE when LRCLIB is down.                                                |
 | `BE-APP-013`    | `GET /api/v1/image/:token`                | Fetches a Piped-proxied image straight from the CDN.                                       |
+| `BE-APP-014`    | `GET /api/v1/playlists/:id/artwork`       | A missing cover answers 404 as a JSON `{error:{code,message}}` body.                       |
 | `BE-CFG-001`    | `GET /api/v1/app-config`                  | Requires no auth and returns HTTP 200.                                                     |
 | `BE-CFG-002`    | `GET /api/v1/app-config`                  | Returns default configuration values and updatedAt=0 when no settings row exists.          |
 | `BE-CFG-003`    | `GET /api/v1/app-config`                  | Reflects admin changes to inAppYoutube and youtubeClients, with accurate updatedAt.        |
@@ -477,22 +478,31 @@ This document maps all backend test IDs to their specifications, assertions, and
 
 ### Core Utilities
 
-| Test ID            | Description                              |
-| :----------------- | :--------------------------------------- |
-| `BE-PURE-001`      | Signs and verifies stream token payload. |
-| `BE-PURE-002`      | Rejects expired stream token.            |
-| `BE-PURE-003`      | Rejects tampered stream token signature. |
-| `BE-PURE-004`      | Rejects malformed token format.          |
-| `BE-PURE-009`      | Parses LRC lyrics lines and timestamps.  |
-| `BE-PURE-010`      | Strips metadata tags from lyrics.        |
-| `BE-ERR-CLASS-001` | BadRequestError instantiation.           |
-| `BE-ERR-CLASS-003` | NoAudioStreamError default message.      |
-| `BE-ERR-CLASS-005` | UpstreamError default unreachable.       |
-| `BE-ERR-CLASS-009` | `StreamTokenError`                       | Has status 403 and code FORBIDDEN. |
-| `BE-RATE-001`      | Rate limiter allows hits under limit.    |
-| `BE-RATE-002`      | Rate limiter blocks hits over limit.     |
-| `BE-RATE-003`      | Rate limiter reset method.               |
-| `BE-RATE-004`      | Rate limiter IP isolation.               |
+| Test ID            | Description                                                          |
+| :----------------- | :------------------------------------------------------------------- |
+| `BE-PURE-001`      | Signs and verifies stream token payload.                             |
+| `BE-PURE-002`      | Rejects expired stream token.                                        |
+| `BE-PURE-003`      | Rejects tampered stream token signature.                             |
+| `BE-PURE-004`      | Rejects malformed token format.                                      |
+| `BE-PURE-009`      | Parses LRC lyrics lines and timestamps.                              |
+| `BE-PURE-010`      | Strips metadata tags from lyrics.                                    |
+| `BE-ERR-CLASS-001` | BadRequestError instantiation.                                       |
+| `BE-ERR-CLASS-002` | `NotFoundError` has 404/NOT_FOUND and a custom code.                 |
+| `BE-ERR-CLASS-003` | NoAudioStreamError default message.                                  |
+| `BE-ERR-CLASS-004` | `RateLimitedError` has 429/RATE_LIMITED and keeps the wait.          |
+| `BE-ERR-CLASS-005` | UpstreamError default unreachable.                                   |
+| `BE-ERR-CLASS-006` | `UnauthorizedError` has 401/UNAUTHORIZED.                            |
+| `BE-ERR-CLASS-007` | `ForbiddenError` has 403/FORBIDDEN.                                  |
+| `BE-ERR-CLASS-008` | `ConflictError` has 409/CONFLICT.                                    |
+| `BE-ERR-CLASS-009` | `StreamTokenError`                                                   | Has status 403 and code FORBIDDEN. |
+| `BE-ERR-CLASS-010` | errorHandler maps the 4xx typed errors to `{error:{code,message}}`.  |
+| `BE-ERR-CLASS-011` | errorHandler sends Retry-After without a body retryAfter by default. |
+| `BE-ERR-CLASS-012` | errorHandler adds retryAfter to the body when asked.                 |
+| `BE-ERR-CLASS-013` | A `NotFoundError` is logged at info, never as an error.              |
+| `BE-RATE-001`      | Rate limiter allows hits under limit.                                |
+| `BE-RATE-002`      | Rate limiter blocks hits over limit.                                 |
+| `BE-RATE-003`      | Rate limiter reset method.                                           |
+| `BE-RATE-004`      | Rate limiter IP isolation.                                           |
 
 ### Concurrency helper
 

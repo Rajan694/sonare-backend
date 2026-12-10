@@ -1,4 +1,4 @@
-import { Router, Response } from 'express';
+import { Router } from 'express';
 import bcrypt from 'bcrypt';
 import { z } from 'zod';
 import { and, eq, isNull, sql } from 'drizzle-orm';
@@ -9,7 +9,7 @@ import { createRateLimiter } from '../middleware/rateLimit.js';
 import { config } from '../config.js';
 import { coded, languageCode, parseBody } from '../validation.js';
 import { mailConfigured, sendMail, verifyEmailMessage, resetPasswordMessage, mailLanguage } from '../services/mail.js';
-import { MailError } from '../errors.js';
+import { BadRequestError, ConflictError, MailError, RateLimitedError, UnauthorizedError } from '../errors.js';
 import {
   createEmailToken,
   consumeEmailToken,
@@ -37,6 +37,10 @@ const forgotEmailLimiter = createRateLimiter({ name: 'forgot-email', max: 3, win
 // Each code allows 5 guesses; this caps how many codes one address can have guessed at.
 const resetCodeLimiter = createRateLimiter({ name: 'reset-code', max: 10, windowMs: 15 * 60_000 });
 const changePasswordLimiter = createRateLimiter({ name: 'change-password', max: 5, windowMs: 15 * 60_000 });
+
+/** The 429 auth sends when a limiter says wait; auth's clients read retryAfter in the body too. */
+const tooManyAttempts = (sec: number) =>
+  new RateLimitedError(`Too many attempts. Try again in ${Math.ceil(sec / 60)} min.`, sec, { bodyRetryAfter: true });
 
 const email = z.string().trim().toLowerCase().email(coded('INVALID_EMAIL', 'Enter a valid email address'));
 const password = z
@@ -67,21 +71,6 @@ const refreshSchema = z.object({
   refreshToken: z.string({ required_error: 'Missing refreshToken' }).min(1, 'Missing refreshToken').max(500),
 });
 const logoutSchema = z.object({ refreshToken: z.string().max(500).optional() });
-
-const rateLimited = (res: Response, retryAfterSec: number) => {
-  res.setHeader('Retry-After', String(retryAfterSec));
-  res.status(429).json({
-    error: {
-      code: 'RATE_LIMITED',
-      message: `Too many attempts. Try again in ${Math.ceil(retryAfterSec / 60)} min.`,
-      retryAfter: retryAfterSec,
-    },
-  });
-};
-
-const invalidToken = (res: Response) => {
-  res.status(400).json({ error: { code: 'INVALID_TOKEN', message: 'This link is invalid or has expired' } });
-};
 
 // Accounts made before emails were lowercased keep their original case.
 const findUserByEmail = (address: string) => {
@@ -129,24 +118,23 @@ const sendResetEmail = async (user: typeof users.$inferSelect, acceptLanguage?: 
   await sendMail({ to: user.email, ...resetPasswordMessage(link, code, lang) });
 };
 
-const wrongCode = (res: Response) => {
-  res
-    .status(400)
-    .json({ error: { code: 'INVALID_CODE', message: "That code isn't right. Check the email and try again." } });
+const wrongCode = (): never => {
+  throw new BadRequestError("That code isn't right. Check the email and try again.", 'INVALID_CODE');
 };
 
-const expiredCode = (res: Response) => {
-  res.status(400).json({ error: { code: 'CODE_EXPIRED', message: 'That code no longer works. Send a new one.' } });
+const expiredCode = (): never => {
+  throw new BadRequestError('That code no longer works. Send a new one.', 'CODE_EXPIRED');
 };
 
 authRouter.post('/register', async (req, res) => {
   const limit = await registerLimiter.hit(req.ip ?? 'unknown');
-  if (!limit.allowed) return rateLimited(res, limit.retryAfterSec);
+  if (!limit.allowed) {
+    throw tooManyAttempts(limit.retryAfterSec);
+  }
 
   const body = parseBody(registerSchema, req);
   if (await findUserByEmail(body.email)) {
-    res.status(409).json({ error: { code: 'EMAIL_TAKEN', message: 'Email already registered' } });
-    return;
+    throw new ConflictError('Email already registered', 'EMAIL_TAKEN');
   }
 
   const passwordHash = await bcrypt.hash(body.password, BCRYPT_COST);
@@ -171,14 +159,15 @@ authRouter.post('/login', async (req, res) => {
   const body = parseBody(loginSchema, req);
   const limitKey = `${req.ip ?? 'unknown'}:${body.email}`;
   const lockout = await loginLimiter.blocked(limitKey);
-  if (lockout.blocked) return rateLimited(res, lockout.retryAfterSec);
+  if (lockout.blocked) {
+    throw tooManyAttempts(lockout.retryAfterSec);
+  }
 
   const user = await findUserByEmail(body.email);
   // The admin account signs in on /admin only.
   if (!user || user.role !== 'user' || !(await bcrypt.compare(body.password, user.passwordHash))) {
     await loginLimiter.hit(limitKey);
-    res.status(401).json({ error: { code: 'INVALID_CREDENTIALS', message: 'Invalid credentials' } });
-    return;
+    throw new UnauthorizedError('Invalid credentials', 'INVALID_CREDENTIALS');
   }
 
   await loginLimiter.reset(limitKey);
@@ -202,14 +191,12 @@ authRouter.post('/refresh', async (req, res) => {
     .where(and(eq(refreshTokens.token, hashToken(refreshToken)), eq(refreshTokens.revoked, false)))
     .limit(1);
   if (!stored || Date.now() - stored.createdAt.getTime() > REFRESH_TOKEN_TTL_MS) {
-    res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Invalid or revoked refresh token' } });
-    return;
+    throw new UnauthorizedError('Invalid or revoked refresh token');
   }
 
   const [user] = await db.select().from(users).where(eq(users.id, stored.userId)).limit(1);
   if (!user) {
-    res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'User not found' } });
-    return;
+    throw new UnauthorizedError('User not found');
   }
 
   // Rotate: the spent row goes, the new one arrives in the same transaction.
@@ -232,7 +219,7 @@ authRouter.post('/logout', async (req, res) => {
 authRouter.post('/verify-email', async (req, res) => {
   const body = parseBody(verifySchema, req);
   const userId = await consumeEmailToken(body.token, 'verify');
-  if (!userId) return invalidToken(res);
+  if (!userId) throw new BadRequestError('This link is invalid or has expired', 'INVALID_TOKEN');
 
   await db
     .update(users)
@@ -251,8 +238,8 @@ authRouter.post('/verify-email-code', requireAuth, async (req, res) => {
   }
 
   const result = await consumeVerifyCode(user.id, body.code);
-  if (result === 'wrong') return wrongCode(res);
-  if (result === 'expired') return expiredCode(res);
+  if (result === 'wrong') return wrongCode();
+  if (result === 'expired') return expiredCode();
   await db
     .update(users)
     .set({ emailVerifiedAt: new Date() })
@@ -268,7 +255,9 @@ authRouter.post('/resend-verification', requireAuth, async (req, res) => {
   }
 
   const limit = await resendLimiter.hit(user.id);
-  if (!limit.allowed) return rateLimited(res, limit.retryAfterSec);
+  if (!limit.allowed) {
+    throw tooManyAttempts(limit.retryAfterSec);
+  }
 
   // Throws MailError, which tells the app the mail didn't go out.
   await sendVerifyEmail(user, req.get('accept-language'));
@@ -281,9 +270,13 @@ authRouter.post('/forgot-password', async (req, res) => {
   const body = parseBody(forgotSchema, req);
   if (!mailConfigured()) throw new MailError('MAIL_UNAVAILABLE');
   const byIp = await forgotIpLimiter.hit(req.ip ?? 'unknown');
-  if (!byIp.allowed) return rateLimited(res, byIp.retryAfterSec);
+  if (!byIp.allowed) {
+    throw tooManyAttempts(byIp.retryAfterSec);
+  }
   const byEmail = await forgotEmailLimiter.hit(body.email);
-  if (!byEmail.allowed) return rateLimited(res, byEmail.retryAfterSec);
+  if (!byEmail.allowed) {
+    throw tooManyAttempts(byEmail.retryAfterSec);
+  }
 
   const user = await findUserByEmail(body.email);
   if (user?.role === 'user') {
@@ -300,13 +293,15 @@ authRouter.post('/forgot-password', async (req, res) => {
 authRouter.post('/verify-reset-code', async (req, res) => {
   const body = parseBody(resetCodeSchema, req);
   const limit = await resetCodeLimiter.hit(body.email);
-  if (!limit.allowed) return rateLimited(res, limit.retryAfterSec);
+  if (!limit.allowed) {
+    throw tooManyAttempts(limit.retryAfterSec);
+  }
 
   const user = await findUserByEmail(body.email);
-  if (!user || user.role !== 'user') return wrongCode(res);
+  if (!user || user.role !== 'user') return wrongCode();
   const result = await consumeEmailCode(user.id, body.code, 'reset-code');
-  if (result === 'wrong') return wrongCode(res);
-  if (result === 'expired') return expiredCode(res);
+  if (result === 'wrong') return wrongCode();
+  if (result === 'expired') return expiredCode();
 
   const resetToken = await createEmailToken(user.id, 'reset', RESET_AFTER_CODE_TTL_MS);
   res.json({ resetToken });
@@ -317,19 +312,19 @@ authRouter.post('/verify-reset-code', async (req, res) => {
 authRouter.post('/change-password', requireAuth, async (req, res) => {
   const body = parseBody(changePasswordSchema, req);
   const limit = await changePasswordLimiter.blocked(req.user!.id);
-  if (limit.blocked) return rateLimited(res, limit.retryAfterSec);
+  if (limit.blocked) {
+    throw tooManyAttempts(limit.retryAfterSec);
+  }
 
   const [user] = await db.select().from(users).where(eq(users.id, req.user!.id)).limit(1);
   // requireAuth caches users for a minute: an account deleted meanwhile still gets here.
   if (!user) {
     forgetAuthUser(req.user!.id);
-    res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'User no longer exists' } });
-    return;
+    throw new UnauthorizedError('User no longer exists');
   }
   if (!(await bcrypt.compare(body.currentPassword, user.passwordHash))) {
     await changePasswordLimiter.hit(user.id);
-    res.status(400).json({ error: { code: 'WRONG_PASSWORD', message: "That isn't your current password" } });
-    return;
+    throw new BadRequestError("That isn't your current password", 'WRONG_PASSWORD');
   }
   await changePasswordLimiter.reset(user.id);
 
@@ -361,6 +356,6 @@ authRouter.post('/reset-password', async (req, res) => {
     return true;
   });
 
-  if (!reset) return invalidToken(res);
+  if (!reset) throw new BadRequestError('This link is invalid or has expired', 'INVALID_TOKEN');
   res.json({ ok: true });
 });

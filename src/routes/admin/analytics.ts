@@ -1,270 +1,11 @@
-import crypto from 'node:crypto';
-import { Router, type Request, type Response } from 'express';
-import bcrypt from 'bcrypt';
-import { and, count, desc, eq, ilike, sql as sqlExpr, sum, type SQL } from 'drizzle-orm';
-import { z } from 'zod';
-import { requireAdmin, signAdminToken } from '../middleware/adminAuth.js';
-import { isRedisAvailable } from '../services/cache.js';
-import { db, sql } from '../db/index.js';
-import { errorLogs, users } from '../db/schema.js';
-import { config } from '../config.js';
-import { createRateLimiter } from '../middleware/rateLimit.js';
-import { Piped } from '../upstream/piped.js';
-import { parseBody } from '../validation.js';
-import { adminAiRouter, aiUsageHandler } from './adminAi.routes.js';
-import { adminPipedHostsRouter } from './adminPipedHosts.routes.js';
-import { percentileFromHist } from '../services/telemetry.js';
-import {
-  pipedApiUrl,
-  setPipedApiUrl,
-  getSavedPipedApiUrl,
-  youtubeClients,
-  setYoutubeClients,
-  getSavedYoutubeClients,
-  inAppYoutube,
-  setInAppYoutube,
-  getSavedInAppYoutube,
-  ALLOWED_YOUTUBE_CLIENTS,
-  DEFAULT_YOUTUBE_CLIENTS,
-} from '../services/settings.js';
-
-// The admin page's API (/admin on the web build). Every route but /login needs an admin token.
-// Admins are rows in users with role 'admin'; the app's own login refuses them.
-export const adminRouter = Router();
-
-const fail = (res: Response, status: number, code: string, message: string) => {
-  res.status(status).json({ error: { code, message } });
-};
-
-// ---- Sign-in and account ----
-
-const BCRYPT_COST = 12;
-// Five wrong passwords from one address lock it out for 15 minutes.
-const signInLimiter = createRateLimiter({ name: 'admin', max: 5, windowMs: 15 * 60_000 });
-// Compared against when no admin has that email, so both failures take as long.
-const dummyHash = bcrypt.hash(crypto.randomUUID(), BCRYPT_COST);
-
-const accountView = (admin: typeof users.$inferSelect) => {
-  return {
-    email: admin.email,
-    lastLoginAt: admin.lastLoginAt,
-    passwordChangedAt: admin.passwordChangedAt,
-  };
-};
-
-const credentialsSchema = z.object({
-  email: z.string().trim().toLowerCase().min(1, 'Enter the email').max(200),
-  password: z.string().min(1, 'Enter the password').max(200),
-});
-
-adminRouter.post('/login', async (req, res) => {
-  const ip = req.ip ?? 'unknown';
-  const lockout = await signInLimiter.blocked(ip);
-  if (lockout.blocked) {
-    res.setHeader('Retry-After', String(lockout.retryAfterSec));
-    return fail(
-      res,
-      429,
-      'RATE_LIMITED',
-      `Too many attempts. Try again in ${Math.ceil(lockout.retryAfterSec / 60)} min.`,
-    );
-  }
-
-  const body = parseBody(credentialsSchema, req);
-
-  const [admin] = await db
-    .select()
-    .from(users)
-    .where(and(eq(sqlExpr`lower(${users.email})`, body.email), eq(users.role, 'admin')))
-    .limit(1);
-  const valid = await bcrypt.compare(body.password, admin?.passwordHash ?? (await dummyHash));
-  if (!admin || !valid) {
-    await signInLimiter.hit(ip);
-    return fail(res, 401, 'INVALID_CREDENTIALS', 'Wrong email or password');
-  }
-
-  await signInLimiter.reset(ip);
-  const [signedIn] = await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, admin.id)).returning();
-  res.json({ token: signAdminToken(signedIn), admin: accountView(signedIn) });
-});
-
-adminRouter.use(requireAdmin);
-
-// AI providers (adminAi.routes.ts); their usage is with the other analytics below.
-adminRouter.use('/ai', adminAiRouter);
-adminRouter.get('/analytics/ai', aiUsageHandler);
-// The phones hosting Piped (adminPipedHosts.routes.ts).
-adminRouter.use('/piped-hosts', adminPipedHostsRouter);
-
-// ---- Settings ----
-
-const httpUrlSchema = z
-  .string({ invalid_type_error: 'URL must be a string' })
-  .trim()
-  .max(2048, 'URL is too long (at most 2048 characters)')
-  .refine((v) => {
-    try {
-      const u = new URL(v);
-      return u.protocol === 'http:' || u.protocol === 'https:';
-    } catch {
-      return false;
-    }
-  }, 'Must be a valid http or https URL')
-  .transform((v) => v.replace(/\/+$/, ''));
-
-const youtubeClientsSchema = z
-  .array(z.string({ invalid_type_error: 'Client names must be strings' }))
-  .nullable()
-  .superRefine((val, ctx) => {
-    if (val === null) return;
-    if (val.length < 1 || val.length > 5) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Must provide between 1 and 5 YouTube clients',
-      });
-      return;
-    }
-    const seen = new Set<string>();
-    for (const raw of val) {
-      const item = raw.trim().toUpperCase();
-      if (!ALLOWED_YOUTUBE_CLIENTS.includes(item as (typeof ALLOWED_YOUTUBE_CLIENTS)[number])) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `Unknown YouTube client: "${raw}"`,
-        });
-        return;
-      }
-      if (seen.has(item)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `Duplicate YouTube client: "${item}"`,
-        });
-        return;
-      }
-      seen.add(item);
-    }
-  })
-  .transform((val) => {
-    if (val === null) return null;
-    return val.map((item) => item.trim().toUpperCase());
-  });
-
-const putSettingsSchema = z
-  .object({
-    pipedApiUrl: z
-      .preprocess((v) => (typeof v === 'string' && v.trim() === '' ? null : v), httpUrlSchema.nullable())
-      .optional(),
-    youtubeClients: youtubeClientsSchema.optional(),
-    inAppYoutube: z.boolean({ invalid_type_error: 'inAppYoutube must be a boolean' }).nullable().optional(),
-  })
-  .refine(
-    (data) => data.pipedApiUrl !== undefined || data.youtubeClients !== undefined || data.inAppYoutube !== undefined,
-    { message: 'Nothing to update' },
-  );
-
-const pipedTestSchema = z.object({
-  url: httpUrlSchema,
-});
-
-const adminSettingsResponse = () => ({
-  pipedApiUrl: {
-    saved: getSavedPipedApiUrl(),
-    effective: pipedApiUrl(),
-    envDefault: config.PIPED_API_URL,
-  },
-  youtubeClients: {
-    saved: getSavedYoutubeClients(),
-    effective: youtubeClients(),
-    default: [...DEFAULT_YOUTUBE_CLIENTS],
-    allowed: [...ALLOWED_YOUTUBE_CLIENTS],
-  },
-  inAppYoutube: {
-    saved: getSavedInAppYoutube(),
-    effective: inAppYoutube(),
-  },
-});
-
-adminRouter.get('/settings', async (_req, res) => {
-  res.json(adminSettingsResponse());
-});
-
-adminRouter.put('/settings', async (req, res) => {
-  const body = parseBody(putSettingsSchema, req);
-  if (body.pipedApiUrl !== undefined) {
-    await setPipedApiUrl(body.pipedApiUrl);
-  }
-  if (body.youtubeClients !== undefined) {
-    await setYoutubeClients(body.youtubeClients);
-  }
-  if (body.inAppYoutube !== undefined) {
-    await setInAppYoutube(body.inAppYoutube);
-  }
-  res.json(adminSettingsResponse());
-});
-
-adminRouter.post('/settings/piped-test', async (req, res) => {
-  const body = parseBody(pipedTestSchema, req);
-  const start = Date.now();
-  try {
-    const ok = await Piped.healthcheck({ baseUrl: body.url, timeoutMs: 5000, retry: false });
-    res.json({ ok, ms: Date.now() - start });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    res.json({ ok: false, ms: Date.now() - start, error: message });
-  }
-});
-
-adminRouter.get('/me', async (req, res) => {
-  const [admin] = await db.select().from(users).where(eq(users.id, req.admin!.id)).limit(1);
-  res.json(accountView(admin));
-});
-
-const passwordSchema = z.object({
-  currentPassword: z.string().min(1, 'Enter your current password').max(200),
-  newPassword: z
-    .string()
-    .min(8, 'The new password needs at least 8 characters')
-    // bcrypt ignores everything past 72 bytes.
-    .refine((p) => Buffer.byteLength(p) <= 72, 'The new password is too long (72 bytes at most)'),
-});
-
-adminRouter.post('/password', async (req, res) => {
-  const limitKey = `password:${req.admin!.id}`;
-  const lockout = await signInLimiter.blocked(limitKey);
-  if (lockout.blocked) {
-    res.setHeader('Retry-After', String(lockout.retryAfterSec));
-    return fail(
-      res,
-      429,
-      'RATE_LIMITED',
-      `Too many attempts. Try again in ${Math.ceil(lockout.retryAfterSec / 60)} min.`,
-    );
-  }
-
-  const body = parseBody(passwordSchema, req);
-
-  const [admin] = await db.select().from(users).where(eq(users.id, req.admin!.id)).limit(1);
-  if (!(await bcrypt.compare(body.currentPassword, admin.passwordHash))) {
-    await signInLimiter.hit(limitKey);
-    return fail(res, 400, 'WRONG_PASSWORD', 'The current password is wrong');
-  }
-  if (body.newPassword === body.currentPassword) {
-    return fail(res, 400, 'BAD_REQUEST', 'The new password is the same as the current one');
-  }
-
-  await signInLimiter.reset(limitKey);
-  // A new token version signs out every other admin session; this one gets a fresh token.
-  const [updated] = await db
-    .update(users)
-    .set({
-      passwordHash: await bcrypt.hash(body.newPassword, BCRYPT_COST),
-      tokenVersion: admin.tokenVersion + 1,
-      passwordChangedAt: new Date(),
-    })
-    .where(eq(users.id, admin.id))
-    .returning();
-  res.json({ token: signAdminToken(updated), admin: accountView(updated) });
-});
+import { Router, type Request } from 'express';
+import { isRedisAvailable } from '../../services/cache.js';
+import { sql } from '../../db/index.js';
+import { config } from '../../config.js';
+import { Piped } from '../../upstream/piped.js';
+import { percentileFromHist } from '../../services/telemetry.js';
+import { pipedApiUrl } from '../../services/settings.js';
+import { intQuery } from './helpers.js';
 
 // ---- Analytics ----
 //
@@ -282,11 +23,6 @@ const timeZone = (req: Request): string => {
   }
 };
 
-const intQuery = (req: Request, name: string, fallback: number, min: number, max: number): number => {
-  const n = Number(req.query[name]);
-  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
-};
-
 const health = async () => {
   const [piped, database] = await Promise.allSettled([Piped.healthcheck(), sql`SELECT 1`]);
   const memory = process.memoryUsage();
@@ -300,7 +36,9 @@ const health = async () => {
   };
 };
 
-adminRouter.get('/analytics/overview', async (req, res) => {
+export const analyticsRouter = Router();
+
+analyticsRouter.get('/analytics/overview', async (req, res) => {
   const days = intQuery(req, 'days', 30, 1, 90);
   // Activity days are ANALYTICS_TIME_ZONE dates, so compute every activity window
   // and the overview's daily series in ANALYTICS_TIME_ZONE so day boundaries align everywhere.
@@ -518,7 +256,7 @@ adminRouter.get('/analytics/overview', async (req, res) => {
   });
 });
 
-adminRouter.get('/analytics/requests', async (req, res) => {
+analyticsRouter.get('/analytics/requests', async (req, res) => {
   const hours = intQuery(req, 'hours', 24, 1, 720);
   const tz = timeZone(req);
   // Hourly bars up to two days, daily past that.
@@ -647,50 +385,4 @@ adminRouter.get('/analytics/requests', async (req, res) => {
     })),
     statusClasses: statusClasses.map((s) => ({ class: s.class, count: s.count })),
   });
-});
-
-// ---- Error logs ----
-
-const SOURCES = ['backend', 'web', 'linux', 'windows', 'mobile'] as const;
-
-const errorFilter = (req: Request): SQL | undefined => {
-  const source =
-    typeof req.query.source === 'string' && (SOURCES as readonly string[]).includes(req.query.source)
-      ? req.query.source
-      : undefined;
-  const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 200) : '';
-  return and(
-    source ? eq(errorLogs.source, source) : undefined,
-    q ? ilike(errorLogs.message, `%${q.replace(/[\\%_]/g, '\\$&')}%`) : undefined,
-  );
-};
-
-adminRouter.get('/errors', async (req, res) => {
-  const limit = intQuery(req, 'limit', 50, 1, 200);
-  const offset = intQuery(req, 'offset', 0, 0, 1_000_000);
-  const where = errorFilter(req);
-
-  const [items, [{ total }], bySource] = await Promise.all([
-    db.select().from(errorLogs).where(where).orderBy(desc(errorLogs.lastSeenAt)).limit(limit).offset(offset),
-    db.select({ total: count() }).from(errorLogs).where(where),
-    db
-      .select({ source: errorLogs.source, groups: count(), events: sum(errorLogs.count).mapWith(Number) })
-      .from(errorLogs)
-      .groupBy(errorLogs.source),
-  ]);
-  res.json({ items, total, bySource });
-});
-
-adminRouter.delete('/errors/:id', async (req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isSafeInteger(id)) return fail(res, 400, 'BAD_REQUEST', 'Bad error id');
-  const deleted = await db.delete(errorLogs).where(eq(errorLogs.id, id)).returning({ id: errorLogs.id });
-  if (deleted.length === 0) return fail(res, 404, 'NOT_FOUND', 'That error is already gone');
-  res.status(204).end();
-});
-
-/** Clears every error matching the same filters as the list (?source=, ?q=). */
-adminRouter.delete('/errors', async (req, res) => {
-  const deleted = await db.delete(errorLogs).where(errorFilter(req)).returning({ id: errorLogs.id });
-  res.json({ deleted: deleted.length });
 });

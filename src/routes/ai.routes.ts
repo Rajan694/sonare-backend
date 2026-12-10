@@ -1,9 +1,9 @@
-import { Router, type Response } from 'express';
+import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/auth.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
 import { coded, parseBody, parseQuery } from '../validation.js';
-import { AiUnavailableError } from '../errors.js';
+import { AiUnavailableError, RateLimitedError } from '../errors.js';
 import { aiAvailable } from '../services/ai/providers.js';
 import {
   cachedSearchPlan,
@@ -25,16 +25,11 @@ const playlistLimiter = createRateLimiter({ name: 'ai-playlist', max: 10, window
 const titlesLimiter = createRateLimiter({ name: 'ai-titles', max: 120, windowMs: 10 * 60_000 });
 const titlesNowLimiter = createRateLimiter({ name: 'ai-titles-now', max: 20, windowMs: 10 * 60_000 });
 
-const rateLimited = (res: Response, retryAfterSec: number) => {
-  res.setHeader('Retry-After', String(retryAfterSec));
-  res.status(429).json({
-    error: {
-      code: 'RATE_LIMITED',
-      message: `Too many AI requests. Try again in ${Math.ceil(retryAfterSec / 60)} min.`,
-      retryAfter: retryAfterSec,
-    },
+/** The 429 AI sends when a limiter says wait; its clients read retryAfter in the body too. */
+const tooManyAiRequests = (sec: number) =>
+  new RateLimitedError(`Too many AI requests. Try again in ${Math.ceil(sec / 60)} min.`, sec, {
+    bodyRetryAfter: true,
   });
-};
 
 /** Before asking the AI: none up means no call at all. */
 const requireAi = () => {
@@ -47,7 +42,9 @@ aiRouter.get('/me/ai/you-may-like', requireAuth, async (req, res) => {
   if (cached) return res.json(cached);
   requireAi();
   const limit = await ymalLimiter.hit(userId);
-  if (!limit.allowed) return rateLimited(res, limit.retryAfterSec);
+  if (!limit.allowed) {
+    throw tooManyAiRequests(limit.retryAfterSec);
+  }
   res.json(await generateYouMayLike(userId));
 });
 
@@ -65,7 +62,9 @@ aiRouter.get('/ai/search', requireAuth, async (req, res) => {
   if (cached) return res.json(cached);
   requireAi();
   const limit = await searchLimiter.hit(req.user!.id);
-  if (!limit.allowed) return rateLimited(res, limit.retryAfterSec);
+  if (!limit.allowed) {
+    throw tooManyAiRequests(limit.retryAfterSec);
+  }
   res.json(await generateSearchPlan(q));
 });
 
@@ -85,7 +84,9 @@ aiRouter.post('/me/ai/playlist', requireAuth, async (req, res) => {
   const { prompt, count } = parseBody(playlistBody, req);
   requireAi();
   const limit = await playlistLimiter.hit(req.user!.id);
-  if (!limit.allowed) return rateLimited(res, limit.retryAfterSec);
+  if (!limit.allowed) {
+    throw tooManyAiRequests(limit.retryAfterSec);
+  }
   res.json(await generatePlaylistDraft(req.user!.id, prompt, count));
 });
 
@@ -110,11 +111,15 @@ aiRouter.post('/ai/titles', async (req, res) => {
   if (wait && aiAvailable()) {
     const key = req.user?.id ?? req.ip ?? 'unknown';
     const limit = await titlesNowLimiter.hit(key);
-    if (!limit.allowed) return rateLimited(res, limit.retryAfterSec);
+    if (!limit.allowed) {
+      throw tooManyAiRequests(limit.retryAfterSec);
+    }
     return res.json({ fixes: await titleFixesNow(items) });
   }
 
   const limit = await titlesLimiter.hit(req.ip ?? 'unknown');
-  if (!limit.allowed) return rateLimited(res, limit.retryAfterSec);
+  if (!limit.allowed) {
+    throw tooManyAiRequests(limit.retryAfterSec);
+  }
   res.json({ fixes: await lookupTitleFixes(items) });
 });
