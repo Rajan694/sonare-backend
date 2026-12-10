@@ -154,7 +154,7 @@ export interface AppRelease {
   /** The GitHub asset id; GET /releases/:id/download redirects to the file. */
   id: string;
   platform: ReleasePlatform;
-  /** apk | appimage | deb | tar.gz | exe */
+  /** apk | appimage | deb | tar.gz | exe | setup (the Windows -setup.exe) */
   format: string;
   version: string;
   /** What the download is saved as. */

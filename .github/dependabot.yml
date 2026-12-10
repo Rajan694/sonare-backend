@@ -7,6 +7,12 @@ updates:
     groups:
       npm:
         patterns: ['*']
+    ignore:
+      # Majors wait for a hand upgrade: in one grouped PR a single incompatible major
+      # (TypeScript 7 and ESLint 10 in 2026-12, which typescript-eslint and
+      # @react-native/eslint-config don't accept yet) fails npm ci and blocks every other update.
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:
