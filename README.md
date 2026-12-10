@@ -68,26 +68,26 @@ A pre-commit hook (husky + lint-staged) runs Prettier and ESLint on staged files
 
 Development values are in `.env.example`, production ones in `.env.production.example`.
 
-| Name                    | Default                        | Required in production | What it does                                                                                              |
-| ----------------------- | ------------------------------ | ---------------------- | --------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`              | `development`                  | yes (`production`)     | `development`, `production` or `test`                                                                     |
-| `PORT`                  | `3010`                         | no                     | Listen port                                                                                               |
-| `DATABASE_URL`          | —                              | yes                    | Postgres connection URL                                                                                   |
-| `REDIS_URL`             | `redis://127.0.0.1:6379/1`     | no                     | Redis for the cache and rate limits                                                                       |
+| Name                    | Default                        | Required in production | What it does                                                                                                                      |
+| ----------------------- | ------------------------------ | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`              | `development`                  | yes (`production`)     | `development`, `production` or `test`                                                                                             |
+| `PORT`                  | `3010`                         | no                     | Listen port                                                                                                                       |
+| `DATABASE_URL`          | —                              | yes                    | Postgres connection URL                                                                                                           |
+| `REDIS_URL`             | `redis://127.0.0.1:6379/1`     | no                     | Redis for the cache and rate limits                                                                                               |
 | `PIPED_API_URL`         | `http://localhost:8090`        | yes                    | Piped API the catalog and streams come from. Set `off` when production Piped runs on phones (the laptop/PC Piped URL is retired). |
-| `PIPED_KEY`             | unset                          | with a Funnel Piped    | Sent as `X-Sonare-Key` to the Piped host only; its gate checks it (`../sonare-piped-backend/funnel.sh`)   |
-| `PIPED_LOCAL_PROXY_URL` | unset                          | no                     | Development with Funnel on: the relay fetches Piped's proxy urls from here (e.g. `http://localhost:8091`) |
-| `JWT_SECRET`            | dev placeholder                | yes (≥ 32 chars)       | Signs access tokens; the server refuses the default in production                                         |
-| `CORS_ORIGINS`          | empty                          | yes                    | Comma-separated allowed origins (localhost is allowed outside prod)                                       |
-| `TRUST_PROXY`           | unset                          | behind a proxy         | Express `trust proxy` (hop count, `true`, `loopback`…)                                                    |
-| `LOG_LEVEL`             | `info`                         | no                     | pino level; logs are pretty in development, JSON otherwise                                                |
-| `LRCLIB_BASE`           | `https://lrclib.net`           | no                     | LRCLIB API                                                                                                |
-| `LRCLIB_USER_AGENT`     | `Sonare/1.0`                   | no                     | User-Agent sent to LRCLIB                                                                                 |
-| `RESEND_API_KEY`        | unset                          | yes                    | Mail goes out through Resend's HTTP API; without it no account email is sent                              |
-| `MAIL_FROM`             | `Sonare <no-reply@sonare.vip>` | yes                    | Sender of account emails                                                                                  |
-| `APP_URL`               | `http://localhost:5183`        | yes (https)            | Base of the links in verification and reset emails                                                        |
-| `RELEASES_REPO`         | `Rajan694/sonare`              | no                     | GitHub repo whose latest release holds the app builds                                                     |
-| `GITHUB_TOKEN`          | unset                          | no                     | Lifts GitHub's 60 API calls an hour per IP (no scopes needed)                                             |
+| `PIPED_KEY`             | unset                          | with a Funnel Piped    | Sent as `X-Sonare-Key` to the Piped host only; its gate checks it (`../sonare-piped-backend/funnel.sh`)                           |
+| `PIPED_LOCAL_PROXY_URL` | unset                          | no                     | Development with Funnel on: the relay fetches Piped's proxy urls from here (e.g. `http://localhost:8091`)                         |
+| `JWT_SECRET`            | dev placeholder                | yes (≥ 32 chars)       | Signs access tokens; the server refuses the default in production                                                                 |
+| `CORS_ORIGINS`          | empty                          | yes                    | Comma-separated allowed origins (localhost is allowed outside prod)                                                               |
+| `TRUST_PROXY`           | unset                          | behind a proxy         | Express `trust proxy` (hop count, `true`, `loopback`…)                                                                            |
+| `LOG_LEVEL`             | `info`                         | no                     | pino level; logs are pretty in development, JSON otherwise                                                                        |
+| `LRCLIB_BASE`           | `https://lrclib.net`           | no                     | LRCLIB API                                                                                                                        |
+| `LRCLIB_USER_AGENT`     | `Sonare/1.0`                   | no                     | User-Agent sent to LRCLIB                                                                                                         |
+| `RESEND_API_KEY`        | unset                          | yes                    | Mail goes out through Resend's HTTP API; without it no account email is sent                                                      |
+| `MAIL_FROM`             | `Sonare <no-reply@sonare.vip>` | yes                    | Sender of account emails                                                                                                          |
+| `APP_URL`               | `http://localhost:5183`        | yes (https)            | Base of the links in verification and reset emails                                                                                |
+| `RELEASES_REPO`         | `Rajan694/sonare`              | no                     | GitHub repo whose latest release holds the app builds                                                                             |
+| `GITHUB_TOKEN`          | unset                          | no                     | Lifts GitHub's 60 API calls an hour per IP (no scopes needed)                                                                     |
 
 ## Folder layout
 
@@ -156,7 +156,7 @@ refuses them, and the analytics leave them out of the user counts. The migration
   `error_logs`. Repeats of one error share a row with a count; kept 90 days after last seen.
 - **Releases** are not on the admin page any more: app builds are the assets of the latest
   GitHub release of `RELEASES_REPO`, named `sonare-v<version>.apk`,
-  `.AppImage`, `.deb`, `.tar.gz` and `.exe`, matched by extension (`../build.sh prod all`
+  `.AppImage`, `.deb`, `.tar.gz`, `.exe` and the Windows `-setup.exe`, matched by extension (`../build.sh prod all`
   prepares them; the unversioned names of releases up to v1.5.0 still match). `GET /api/v1/releases` lists them for the apps' update check (cached 10
   minutes, the last good list kept a week for when GitHub fails) and
   `GET /api/v1/releases/:id/download` redirects to the file.

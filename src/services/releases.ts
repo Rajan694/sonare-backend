@@ -14,8 +14,8 @@ export type Platform = (typeof PLATFORMS)[number];
 type AssetKind = { platform: Platform; format: string };
 
 /**
- * The files a release carries, by their extension (`sonare-v1.2.0.apk`); other assets (the
- * emulator APK, checksums) are left out.
+ * The files a release carries, by their extension (`sonare-v1.2.0.apk`; the Windows setup is
+ * `sonare-v1.2.0-setup.exe`); other assets (the emulator APK, checksums) are left out.
  */
 export const RELEASE_ASSETS: Record<string, AssetKind> = {
   '.apk': { platform: 'android', format: 'apk' },
@@ -23,6 +23,7 @@ export const RELEASE_ASSETS: Record<string, AssetKind> = {
   '.deb': { platform: 'linux', format: 'deb' },
   '.tar.gz': { platform: 'linux', format: 'tar.gz' },
   '.exe': { platform: 'windows', format: 'exe' },
+  '-setup.exe': { platform: 'windows', format: 'setup' },
 };
 
 // Releases up to v1.5.0 named the files by platform, without a version (sonare-android-arm64.apk).
@@ -34,7 +35,8 @@ const LEGACY_ASSETS: Record<string, string> = {
   'windows-x64.exe': '.exe',
 };
 
-const VERSIONED_NAME = /^sonare-v\d+\.\d+\.\d+(\..+)$/;
+// sonare-v1.7.0.exe is `.exe`, sonare-v1.7.0-setup.exe is `-setup.exe`.
+const VERSIONED_NAME = /^sonare-v\d+\.\d+\.\d+((?:-setup)?\..+)$/;
 const LEGACY_NAME = /^sonare-(.+)$/;
 
 const extensionOf = (name: string): string | undefined => {

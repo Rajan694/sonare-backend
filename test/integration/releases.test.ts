@@ -31,6 +31,7 @@ const release: GitHubRelease = {
     asset(6, 'sonare-v1.2.0.exe'),
     asset(7, 'sonare-v1.2.0.exe.sha256'),
     asset(8, 'sonare-v1.2.0.AppImage', { state: 'starter' }),
+    asset(9, 'sonare-v1.2.0-setup.exe'),
   ] as GitHubRelease['assets'],
 };
 
@@ -65,6 +66,7 @@ describe('App releases from GitHub', () => {
       'sonare-v1.2.0.deb',
       'sonare-v1.2.0.tar.gz',
       'sonare-v1.2.0.exe',
+      'sonare-v1.2.0-setup.exe',
     ]);
     expect(res.body.items[0]).toEqual({
       id: '1',
@@ -93,9 +95,9 @@ describe('App releases from GitHub', () => {
         return release;
       });
     try {
-      expect((await request(app).get('/api/v1/releases')).body.items).toHaveLength(5);
+      expect((await request(app).get('/api/v1/releases')).body.items).toHaveLength(6);
       // A second interceptor isn't registered: another call to GitHub would fail the request.
-      expect((await request(app).get('/api/v1/releases')).body.items).toHaveLength(5);
+      expect((await request(app).get('/api/v1/releases')).body.items).toHaveLength(6);
       expect(auth).toBe('Bearer ghp_test');
     } finally {
       config.GITHUB_TOKEN = saved;
@@ -118,7 +120,7 @@ describe('App releases from GitHub', () => {
     // The failure starts a backoff; drop it so the next call asks GitHub again.
     await clearReleasesCache();
     github().intercept({ path: LATEST, method: 'GET' }).reply(200, release);
-    expect((await request(app).get('/api/v1/releases')).body.items).toHaveLength(5);
+    expect((await request(app).get('/api/v1/releases')).body.items).toHaveLength(6);
 
     // Eleven minutes later the fresh copy is gone, and so is GitHub.
     const { redis } = await import('../../src/services/cache.js');
@@ -131,7 +133,7 @@ describe('App releases from GitHub', () => {
     github().intercept({ path: LATEST, method: 'GET' }).reply(503, 'down');
     const stale = await request(app).get('/api/v1/releases');
     expect(stale.status).toBe(200);
-    expect(stale.body.items).toHaveLength(5);
+    expect(stale.body.items).toHaveLength(6);
   });
 
   it('BE-REL-008: after a failure GitHub is left alone for 5 minutes, then asked again', async () => {
@@ -199,11 +201,14 @@ describe('App releases from GitHub', () => {
         asset(5, 'other-v1.2.0.exe'),
         asset(6, 'sonare-v1.2.0-android-x86_64-emulator.apk'),
         asset(7, 'sonare-v1.2.0.zip'),
+        asset(8, 'sonare-v1.2.0-portable.exe'),
+        asset(9, 'sonare-v1.2.0-setup.exe'),
       ] as GitHubRelease['assets'],
     });
     expect(items.map((r) => [r.fileName, r.platform, r.format])).toEqual([
       ['sonare-android-arm64.apk', 'android', 'apk'],
       ['sonare-windows-x64.exe', 'windows', 'exe'],
+      ['sonare-v1.2.0-setup.exe', 'windows', 'setup'],
     ]);
   });
 
