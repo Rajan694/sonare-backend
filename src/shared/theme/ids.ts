@@ -9,7 +9,7 @@
  * files (settings.appearance.themes.<id>), then run the sync script for the backend copy.
  */
 
-export const THEME_IDS = ['dark', 'vinyl', 'mocha', 'synth', 'glass', 'adaptive'] as const;
+export const THEME_IDS = ['dark', 'glass', 'adaptive', 'vinyl', 'brutal'] as const;
 
 export type ThemeId = (typeof THEME_IDS)[number];
 
