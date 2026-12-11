@@ -259,6 +259,10 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-ME-076`       | `PUT /api/v1/me/settings`                               | PUT language null resets language to null.                                                              |
 | `BE-ME-077`       | `PUT /api/v1/me/settings`                               | PUT unsupported language code rejects with 400 BAD_REQUEST.                                             |
 | `BE-ME-078`       | `GET /api/v1/me/settings`                               | Returns language: null when user has no settings row.                                                   |
+| `BE-ME-079`       | `PUT /api/v1/me/settings`                               | PUT theme 'vinyl' updates theme and GET returns 'vinyl'.                                                |
+| `BE-ME-080`       | `PUT /api/v1/me/settings`                               | PUT unsupported theme 'neon' rejects with 400 BAD_REQUEST (Unsupported theme).                          |
+| `BE-ME-081`       | `GET /api/v1/me/settings`                               | Returns theme 'dark' when user has no settings row.                                                     |
+| `BE-ME-082`       | `PUT /api/v1/me/settings`                               | PUT of another field leaves the stored theme unchanged.                                                 |
 | `BE-ME-EXTRA-001` | `GET /api/v1/me/playlists/:id`                          | Returns 404 for missing playlist.                                                                       |
 | `BE-ME-EXTRA-002` | `PATCH /api/v1/me/playlists/:id`                        | Returns 404 when attempting to edit another user's playlist.                                            |
 | `BE-ME-EXTRA-003` | `DELETE /api/v1/me/playlists/:id`                       | Returns 200 idempotently when playlist is not found.                                                    |

@@ -2,6 +2,7 @@ import type { Request } from 'express';
 import { z } from 'zod';
 import { BadRequestError } from './errors.js';
 import { isLanguageCode, type LanguageCode } from './shared/i18n/languages.js';
+import { isThemeId, type ThemeId } from './shared/theme/ids.js';
 
 // Request validation. Both helpers throw BadRequestError with the first issue's message,
 // which the error handler turns into 400 BAD_REQUEST, or into the message's own code (see coded).
@@ -46,3 +47,6 @@ export const queryInt = (min: number, max: number) => {
 
 /** One of the app languages (shared/i18n/languages.ts), e.g. 'hi'. */
 export const languageCode = z.custom<LanguageCode>(isLanguageCode, 'Unsupported language');
+
+/** One of the app themes (shared/theme/ids.ts), e.g. 'vinyl'. */
+export const themeId = z.custom<ThemeId>(isThemeId, 'Unsupported theme');

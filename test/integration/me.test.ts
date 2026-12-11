@@ -2303,4 +2303,52 @@ describe('Me: not played lately', () => {
     expect(res.status).toBe(200);
     expect(res.body.language).toBeNull();
   });
+
+  it('BE-ME-079: PUT /api/v1/me/settings updates theme to vinyl and GET returns vinyl', async () => {
+    const { token } = await createUser();
+    const putRes = await request(app)
+      .put('/api/v1/me/settings')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ theme: 'vinyl' });
+    expect(putRes.status).toBe(200);
+    expect(putRes.body.ok).toBe(true);
+
+    const getRes = await request(app).get('/api/v1/me/settings').set('Authorization', `Bearer ${token}`);
+    expect(getRes.status).toBe(200);
+    expect(getRes.body.theme).toBe('vinyl');
+  });
+
+  it('BE-ME-080: PUT /api/v1/me/settings rejects unsupported theme with 400', async () => {
+    const { token } = await createUser();
+    const res = await request(app)
+      .put('/api/v1/me/settings')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ theme: 'neon' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('BAD_REQUEST');
+    expect(res.body.error.message).toBe('Unsupported theme');
+  });
+
+  it('BE-ME-081: GET /api/v1/me/settings for user with no settings row returns theme dark', async () => {
+    const { token } = await createUser();
+    const res = await request(app).get('/api/v1/me/settings').set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.theme).toBe('dark');
+  });
+
+  it('BE-ME-082: PUT /api/v1/me/settings of another field leaves the stored theme unchanged', async () => {
+    const { token } = await createUser();
+    await request(app).put('/api/v1/me/settings').set('Authorization', `Bearer ${token}`).send({ theme: 'vinyl' });
+
+    const putRes = await request(app)
+      .put('/api/v1/me/settings')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ eqPreset: 'Rock' });
+    expect(putRes.status).toBe(200);
+
+    const getRes = await request(app).get('/api/v1/me/settings').set('Authorization', `Bearer ${token}`);
+    expect(getRes.status).toBe(200);
+    expect(getRes.body.eqPreset).toBe('Rock');
+    expect(getRes.body.theme).toBe('vinyl');
+  });
 });

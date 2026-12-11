@@ -188,6 +188,8 @@ export const userSettings = pgTable('user_settings', {
   // The app language the person picked (a code from src/shared/languages.ts); null = never picked.
   // Also chooses the language of the emails sent to them.
   language: text('language'),
+  // The app theme the person picked (an id from src/shared/theme/ids.ts); 'dark' until they pick another.
+  theme: text('theme').notNull().default('dark'),
 });
 
 export const playerState = pgTable('player_state', {

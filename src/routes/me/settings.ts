@@ -3,8 +3,9 @@ import { db } from '../../db/index.js';
 import { userSettings } from '../../db/schema.js';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { languageCode, parseBody } from '../../validation.js';
+import { languageCode, parseBody, themeId } from '../../validation.js';
 import type { LanguageCode } from '../../shared/i18n/languages.js';
+import { DEFAULT_THEME } from '../../shared/theme/ids.js';
 
 export const settingsRouter = Router();
 
@@ -20,6 +21,7 @@ const DEFAULT_SETTINGS = {
   streamQuality: 'high',
   downloadFormat: 'opus',
   language: null as LanguageCode | null,
+  theme: DEFAULT_THEME,
 };
 
 // Apps send only what changed; a field that's missing keeps the stored value.
@@ -36,6 +38,7 @@ const settingsSchema = z.object({
   streamQuality: z.enum(QUALITIES).optional(),
   downloadFormat: z.enum(DOWNLOAD_FORMATS).optional(),
   language: languageCode.nullable().optional(),
+  theme: themeId.optional(),
 });
 
 settingsRouter.get('/settings', async (req, res) => {
@@ -51,6 +54,7 @@ settingsRouter.get('/settings', async (req, res) => {
           streamQuality: settings.streamQuality ?? DEFAULT_SETTINGS.streamQuality,
           downloadFormat: settings.downloadFormat ?? DEFAULT_SETTINGS.downloadFormat,
           language: settings.language ?? null,
+          theme: settings.theme ?? DEFAULT_THEME,
         }
       : DEFAULT_SETTINGS,
   );
