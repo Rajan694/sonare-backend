@@ -4,6 +4,7 @@ import { pipedApiUrl, pipedTargets } from '../services/settings.js';
 import { markPipedHostAnswered, markPipedHostAnsweredByUrl, markPipedHostDown } from '../services/pipedHosts.js';
 import { pipedDispatcher, saysHostDown, unreachableCode } from './pipedNet.js';
 import * as T from './piped.types.js';
+import { NotFoundError } from '../errors.js';
 
 /**
  * `X-Sonare-Key` for requests to Piped's host, when PIPED_KEY is set: a Piped published with
@@ -93,7 +94,31 @@ export class UpstreamError extends Error {
 const networkError = (e: unknown, base: string): UpstreamError => {
   const code = unreachableCode(e);
   if (code) return new UpstreamError(`Piped is unreachable at ${base} (${code})`, 502, true);
-  return new UpstreamError(`Piped network error: ${e instanceof Error ? e.message : String(e)}`, 502);
+  // Node's AggregateError (every address of the host failed) has an empty message: say its code.
+  const err = e as { message?: unknown; code?: unknown; name?: unknown } | null;
+  const why = [err?.message, err?.code, err?.name, String(e)].find((v) => typeof v === 'string' && v) as string;
+  return new UpstreamError(`Piped network error: ${why}`, 502);
+};
+
+/**
+ * NewPipe's exceptions for a video YouTube itself won't play here: removed, private, blocked in
+ * this country, age-restricted, Music Premium only. Piped answers them with a 500 whose `error`
+ * starts with the exception's class. (A bot check is SignInConfirmNotBotException, not one of these:
+ * that is the host's problem, not the video's.)
+ */
+const UNAVAILABLE_EXCEPTION =
+  /\b(ContentNotAvailable|AgeRestrictedContent|GeographicRestriction|PrivateContent|PaidContent|YoutubeMusicPremiumContent|AccountTerminated)Exception\b/;
+
+/** YouTube's reason when Piped's 5xx body says the video itself can't be played, else null. */
+const unavailableReason = async (body: Dispatcher.ResponseData['body']): Promise<string | null> => {
+  try {
+    const json = (await body.json()) as { error?: unknown; message?: unknown };
+    const firstLine = typeof json.error === 'string' ? json.error.split('\n')[0] : '';
+    if (!UNAVAILABLE_EXCEPTION.test(firstLine)) return null;
+    return typeof json.message === 'string' && json.message ? json.message : 'Not available on YouTube';
+  } catch {
+    return null;
+  }
 };
 
 /** Rejects with an "unreachable" UpstreamError if `promise` hasn't settled after `ms`. */
@@ -153,12 +178,20 @@ const fetchPiped = async <TRes>(
         return (await body.json()) as TRes;
       }
 
-      await body.dump();
-      if (saysHostDown(statusCode, headers)) nextTarget(`Piped behind the gate is down (${statusCode})`);
+      if (saysHostDown(statusCode, headers)) {
+        await body.dump();
+        nextTarget(`Piped behind the gate is down (${statusCode})`);
+      } else if (statusCode >= 500) {
+        // The video can't be played (gone, private, region-blocked): asking again won't change that.
+        const reason = await unavailableReason(body);
+        if (reason) throw new NotFoundError(`${reason} (${path})`, 'CONTENT_UNAVAILABLE');
+      } else {
+        await body.dump();
+      }
       if (statusCode >= 500 && attempt === 0) continue;
       throw new UpstreamError(`Piped returned ${statusCode} for ${path}`, 502);
     } catch (e) {
-      if (e instanceof UpstreamError) throw e;
+      if (e instanceof UpstreamError || e instanceof NotFoundError) throw e;
       const code = unreachableCode(e);
       if (code) nextTarget(code);
       if (attempt === 0) continue;

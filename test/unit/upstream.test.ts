@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MockAgent, getGlobalDispatcher, setGlobalDispatcher, type Dispatcher } from 'undici';
 import { Piped, UpstreamError } from '../../src/upstream/piped.js';
 import { Lrclib } from '../../src/upstream/lrclib.js';
+import { NotFoundError } from '../../src/errors.js';
 
 describe('Upstream clients (Piped, LRCLIB)', () => {
   let mockAgent: MockAgent | null = null;
@@ -144,6 +145,34 @@ describe('Upstream clients (Piped, LRCLIB)', () => {
         .replyWithError(new Error('ECONNREFUSED'));
 
       await expect(Piped.getStream('netErr')).rejects.toThrow(UpstreamError);
+    });
+
+    it('BE-UPS-012: Piped asks once and answers 404 CONTENT_UNAVAILABLE for a video YouTube will not play', async () => {
+      const client = mockAgent!.get('http://localhost:8090');
+      client
+        .intercept({ path: '/streams/gone', method: 'GET' })
+        .reply(500, {
+          error:
+            'org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException: Got error UNPLAYABLE: "This video is not available"\n\tat org.schabi.newpipe.extractor...',
+          message: 'Got error UNPLAYABLE: "This video is not available"',
+        })
+        .times(1);
+
+      const err = await Piped.getStream('gone').catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(NotFoundError);
+      expect(err).toMatchObject({ status: 404, code: 'CONTENT_UNAVAILABLE' });
+      expect((err as Error).message).toContain('This video is not available');
+    });
+
+    it('BE-UPS-013: Piped treats a connect timeout on every address (AggregateError ETIMEDOUT) as unreachable', async () => {
+      const client = mockAgent!.get('http://localhost:8090');
+      const timedOut = () => Object.assign(new AggregateError([], ''), { code: 'ETIMEDOUT' });
+      client.intercept({ path: '/streams/slow', method: 'GET' }).replyWithError(timedOut()).times(2);
+
+      const err = await Piped.getStream('slow').catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(UpstreamError);
+      expect(err).toMatchObject({ unreachable: true });
+      expect((err as Error).message).toContain('ETIMEDOUT');
     });
   });
 

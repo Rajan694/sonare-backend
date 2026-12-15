@@ -542,21 +542,23 @@ This document maps all backend test IDs to their specifications, assertions, and
 
 ### Upstream Clients
 
-| Test ID              | Description                                |
-| :------------------- | :----------------------------------------- |
-| `BE-UPS-001`         | Piped search client.                       |
-| `BE-UPS-002`         | Piped search nextpage client.              |
-| `BE-UPS-003`         | Piped getStream client.                    |
-| `BE-UPS-004`         | Piped playlist client.                     |
-| `BE-UPS-005`         | Piped channel client.                      |
-| `BE-UPS-006`         | Piped suggestions client.                  |
-| `BE-UPS-007`         | Piped upstream 500 error handling.         |
-| `BE-UPS-008`         | Piped upstream network connection failure. |
-| `BE-UPS-009`         | Lrclib get lyrics happy path.              |
-| `BE-UPS-010`         | Lrclib get lyrics 404 clean handling.      |
-| `BE-UPS-011`         | Lrclib search endpoint.                    |
-| `BE-PIPED-EXTRA-001` | Piped trending with custom region.         |
-| `BE-PIPED-EXTRA-002` | Piped playlist nextpage pagination.        |
+| Test ID              | Description                                             |
+| :------------------- | :------------------------------------------------------ |
+| `BE-UPS-001`         | Piped search client.                                    |
+| `BE-UPS-002`         | Piped search nextpage client.                           |
+| `BE-UPS-003`         | Piped getStream client.                                 |
+| `BE-UPS-004`         | Piped playlist client.                                  |
+| `BE-UPS-005`         | Piped channel client.                                   |
+| `BE-UPS-006`         | Piped suggestions client.                               |
+| `BE-UPS-007`         | Piped upstream 500 error handling.                      |
+| `BE-UPS-008`         | Piped upstream network connection failure.              |
+| `BE-UPS-009`         | Lrclib get lyrics happy path.                           |
+| `BE-UPS-010`         | Lrclib get lyrics 404 clean handling.                   |
+| `BE-UPS-011`         | Lrclib search endpoint.                                 |
+| `BE-UPS-012`         | Unplayable video: 404 CONTENT_UNAVAILABLE, not retried. |
+| `BE-UPS-013`         | Connect timeout on every address is unreachable.        |
+| `BE-PIPED-EXTRA-001` | Piped trending with custom region.                      |
+| `BE-PIPED-EXTRA-002` | Piped playlist nextpage pagination.                     |
 
 ### Cache Layer
 
