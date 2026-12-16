@@ -1,7 +1,7 @@
 # Sonare backend
 
 The Sonare API: Express 5 + TypeScript in front of a private [Piped](../sonare-piped-backend)
-instance. It turns Piped's YouTube data into Sonare's catalog (tracks, albums, artists,
+instance. It turns Piped's data into Sonare's catalog (tracks, albums, artists,
 playlists), relays audio streams, resolves lyrics (LRCLIB), and stores accounts,
 libraries, playlists, settings and play history in Postgres. Redis caches upstream answers
 and backs the rate limiters. The desktop, web and mobile apps (`sonare-frontend`) all talk

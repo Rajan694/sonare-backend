@@ -115,7 +115,7 @@ const unavailableReason = async (body: Dispatcher.ResponseData['body']): Promise
     const json = (await body.json()) as { error?: unknown; message?: unknown };
     const firstLine = typeof json.error === 'string' ? json.error.split('\n')[0] : '';
     if (!UNAVAILABLE_EXCEPTION.test(firstLine)) return null;
-    return typeof json.message === 'string' && json.message ? json.message : 'Not available on YouTube';
+    return typeof json.message === 'string' && json.message ? json.message : "This song isn't available";
   } catch {
     return null;
   }
