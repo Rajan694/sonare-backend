@@ -1,6 +1,6 @@
 {
   "name": "sonare-backend",
-  "version": "1.9.1",
+  "version": "1.9.2",
   "description": "Sonare native API — Express + TypeScript over a private Piped upstream",
   "main": "dist/server.js",
   "type": "module",
