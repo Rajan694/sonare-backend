@@ -14,6 +14,7 @@ import { appConfigRouter } from './routes/appConfig.routes.js';
 import { aiRouter } from './routes/ai.routes.js';
 import { pipedHostsRouter } from './routes/pipedHosts.routes.js';
 import { requestLogger } from './services/telemetry.js';
+import { noteActivity, PING_PATH } from './services/keepAlive.js';
 import { optionalAuth } from './middleware/auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { config, corsOrigins, parseTrustProxy } from './config.js';
@@ -25,6 +26,14 @@ export const createApp = () => {
   const app = express();
   const trustProxy = parseTrustProxy(config.TRUST_PROXY);
   if (trustProxy !== undefined) app.set('trust proxy', trustProxy);
+
+  // Render's health check (every few seconds while awake) and the keep-alive's self-ping. First,
+  // so it stays out of the request stats: logging it would write to the database every flush and
+  // keep Neon's compute from ever suspending. /healthz is the full check, database included.
+  app.use(noteActivity);
+  app.get(PING_PATH, (req, res) => {
+    res.type('text/plain').send('ok');
+  });
 
   app.use(
     helmet({

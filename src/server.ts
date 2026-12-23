@@ -3,6 +3,7 @@ import { config } from './config.js';
 import { verifyDatabase } from './db/index.js';
 import { flushTelemetry, startTelemetry } from './services/telemetry.js';
 import { logger } from './logger.js';
+import { startKeepAlive } from './services/keepAlive.js';
 import { mailConfigured } from './services/mail.js';
 import { loadSettings, pipedApiUrl } from './services/settings.js';
 import { loadAiProviders, seedAiProvidersFromEnv } from './services/ai/providers.js';
@@ -20,6 +21,7 @@ const start = async () => {
   startPipedHostChecks();
   startTitlesWorker();
   startTelemetry();
+  startKeepAlive();
   const app = createApp();
   const server = app.listen(config.PORT, () => {
     logger.info(`Sonare backend listening on port ${config.PORT}`);

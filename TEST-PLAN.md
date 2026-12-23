@@ -586,6 +586,15 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-TELEM-COV-002` | Idempotent telemetry worker startup.              |
 | `BE-TELEM-004`     | Percentile estimation from duration histogram.    |
 
+### Keep-alive
+
+| Test ID       | Description                                                                                                 |
+| :------------ | :---------------------------------------------------------------------------------------------------------- |
+| `BE-KEEP-001` | Pings KEEP_ALIVE_URL, else RENDER_EXTERNAL_URL; `off` or neither set means no ping.                         |
+| `BE-KEEP-002` | Pings only after the idle time, then waits the idle time again.                                             |
+| `BE-KEEP-003` | A failed ping (5xx or network error) is tried again on the next tick and logged once.                       |
+| `BE-KEEP-004` | `GET /api/v1/ping` answers ok, isn't written to the request stats and isn't activity; any other request is. |
+
 ### Analytics Storage & Recording
 
 | Test ID      | Description                                                                                  |

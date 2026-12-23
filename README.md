@@ -141,7 +141,8 @@ curl http://127.0.0.1:3010/api/v1/healthz
 - Piped runs from its own compose file. Its ports are bound to the host's 127.0.0.1,
   which a container cannot reach — see the Piped notes in `.env.production.example`.
 - `/api/v1/healthz` answers `{ ok, version, db, redis, piped }`, with 503 when the
-  database is down; the image's `HEALTHCHECK` uses it.
+  database is down. The image's `HEALTHCHECK` uses `/api/v1/ping` instead, which answers `ok`
+  without touching the database, so a serverless Postgres (Neon) can still suspend.
 
 ## Admin
 

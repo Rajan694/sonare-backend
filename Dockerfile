@@ -25,8 +25,9 @@ COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node drizzle ./drizzle
 USER node
 EXPOSE 3010
-# Slim images have no curl; Node 24 has fetch. /healthz answers 503 when the database is down.
+# Slim images have no curl; Node 24 has fetch. /ping, not /healthz: a check every 30 s that
+# queried the database would keep Neon's compute from ever suspending.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3010) + '/api/v1/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3010) + '/api/v1/ping').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
 # Apply pending migrations, then serve.
 CMD ["sh", "-c", "node dist/db/migrate.js && node dist/server.js"]

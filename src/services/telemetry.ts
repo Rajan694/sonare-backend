@@ -490,8 +490,10 @@ export const startTelemetry = (): void => {
   if (started) return;
   started = true;
   setInterval(() => void flushTelemetry(), FLUSH_MS).unref();
+  // Every 6 h, not hourly: the server stays awake around the clock (services/keepAlive), and each
+  // run wakes Neon's compute for its 5-minute idle window.
   void prune();
-  setInterval(() => void prune(), 3600_000).unref();
+  setInterval(() => void prune(), 6 * 3600_000).unref();
   void pruneRefreshTokens();
   setInterval(() => void pruneRefreshTokens(), 6 * 3600_000).unref();
   void pruneLyricsCache();

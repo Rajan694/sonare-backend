@@ -60,6 +60,11 @@ const envSchema = z.object({
   GEMINI_API_KEY: optionalSecret,
   GEMINI_BASE_URL: z.string().url().default('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'),
   GEMINI_MODEL: z.string().default('gemini-3.1-flash-lite'),
+  // Keep-alive (services/keepAlive): the public address the backend pings itself on once it has
+  // been idle KEEP_ALIVE_IDLE_MINUTES, so Render's free plan (asleep after 15) doesn't stop it.
+  // Unset means Render's RENDER_EXTERNAL_URL, which only Render sets; 'off' turns it off.
+  KEEP_ALIVE_URL: z.union([z.literal('off'), z.string().url()]).optional(),
+  KEEP_ALIVE_IDLE_MINUTES: z.coerce.number().int().min(1).max(14).default(12),
   // Calendar timezone for bucketing activity rows (activity_daily.day).
   ANALYTICS_TIME_ZONE: z.string().default('Asia/Kolkata'),
 });
