@@ -263,6 +263,11 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-ME-080`       | `PUT /api/v1/me/settings`                               | PUT unsupported theme 'neon' rejects with 400 BAD_REQUEST (Unsupported theme).                          |
 | `BE-ME-081`       | `GET /api/v1/me/settings`                               | Returns theme 'dark' when user has no settings row.                                                     |
 | `BE-ME-082`       | `PUT /api/v1/me/settings`                               | PUT of another field leaves the stored theme unchanged.                                                 |
+| `BE-ME-083`       | `DELETE /api/v1/me`                                     | Its daily activity goes, buffered rows included; nothing is recorded under its id afterwards.           |
+| `BE-ME-084`       | `DELETE /api/v1/me`                                     | Error reports stay but lose the user id, buffered and late ones included.                               |
+| `BE-ME-085`       | `DELETE /api/v1/me`                                     | Its cached "You may like" goes; another account keeps its own.                                          |
+| `BE-ME-086`       | `DELETE /api/v1/me`                                     | Waits for a telemetry flush that is already writing.                                                    |
+| `BE-ME-087`       | `DELETE /api/v1/me`                                     | A failed deletion keeps the account and its activity, and it is still recorded.                         |
 | `BE-ME-EXTRA-001` | `GET /api/v1/me/playlists/:id`                          | Returns 404 for missing playlist.                                                                       |
 | `BE-ME-EXTRA-002` | `PATCH /api/v1/me/playlists/:id`                        | Returns 404 when attempting to edit another user's playlist.                                            |
 | `BE-ME-EXTRA-003` | `DELETE /api/v1/me/playlists/:id`                       | Returns 200 idempotently when playlist is not found.                                                    |
@@ -775,6 +780,7 @@ with the first problem as the message, and nothing is written.
 | `BE-AI-034`  | `test/integration/aiRoutes.test.ts`    | /ai/titles with wait: true falls back to known fixes without 503 when AI is unavailable       |
 | `BE-AI-035`  | `test/integration/aiRoutes.test.ts`    | /ai/titles with wait: true limits calls to 20 per 10 minutes per user or IP                   |
 | `BE-AI-036`  | `test/integration/aiRoutes.test.ts`    | prompt includes long format rules (series name, episode, speaker, max length)                 |
+| `BE-AI-037`  | `test/integration/aiRoutes.test.ts`    | you-may-like is not cached when its plays were deleted while the AI answered                  |
 | `BE-CAP-001` | `test/integration/storageCaps.test.ts` | prunePlayHistory keeps each user’s newest plays only                                          |
 | `BE-CAP-002` | `test/integration/storageCaps.test.ts` | a sync that goes past 1000 plays drops that user’s oldest                                     |
 | `BE-CAP-003` | `test/integration/storageCaps.test.ts` | pruneCatalogItems keeps the most recently written rows                                        |

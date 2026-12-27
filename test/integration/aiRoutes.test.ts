@@ -4,6 +4,7 @@ import { createApp } from '../../src/app.js';
 import { db } from '../../src/db/index.js';
 import { playHistory } from '../../src/db/schema.js';
 import { redis } from '../../src/services/cache.js';
+import { forgetYouMayLike } from '../../src/services/ai/features.js';
 import { getAiProvider, updateAiProvider } from '../../src/services/ai/providers.js';
 import { resetTitleWorker, runTitleBatch } from '../../src/services/ai/titles.js';
 import { createUser } from '../factories.js';
@@ -101,6 +102,25 @@ describe('AI routes', () => {
     const again = await request(app).get('/api/v1/me/ai/you-may-like').set('Authorization', `Bearer ${token}`);
     expect(again.body).toEqual(res.body);
     expect(calls).toHaveLength(1);
+  });
+
+  it('BE-AI-037: you-may-like is not cached when the plays it came from were deleted while the AI answered', async () => {
+    await twoProviders();
+    const { user, token } = await createUser();
+    await addPlays(user.id, SONGS, 3);
+    stubProviders({
+      [FIRST_URL]: [
+        () => {
+          void forgetYouMayLike(user.id);
+          return replyJson({ picks: [{ title: 'Channa Mereya', artist: 'Arijit Singh' }] });
+        },
+      ],
+      [SECOND_URL]: [replyJson({ picks: [] })],
+    });
+
+    const res = await request(app).get('/api/v1/me/ai/you-may-like').set('Authorization', `Bearer ${token}`);
+    expect(res.body.picks).toHaveLength(1);
+    expect(await redis.get(`ai:ymal:${user.id}`)).toBeNull();
   });
 
   it('BE-AI-019: search plans are deduped, capped at 4, and cached for everyone by the request text', async () => {

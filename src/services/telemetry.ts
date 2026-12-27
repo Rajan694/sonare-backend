@@ -47,6 +47,15 @@ interface PendingActivity {
 }
 let pendingActivity: PendingActivity[] = [];
 
+// --- Deleted accounts -----------------------------------------------------------
+
+// User id -> when to drop it from here. The DELETE request is itself logged after its account is
+// gone, and another device's access token stays valid for up to 15 minutes, so nothing may be
+// recorded under a deleted id for a while. An hour also covers a song stream that is still open.
+const FORGOTTEN_USER_MS = 3600_000;
+const forgottenUsers = new Map<string, number>();
+const isForgotten = (userId: string): boolean => (forgottenUsers.get(userId) ?? 0) > Date.now();
+
 // --- API usage in-memory buffer -------------------------------------------------
 
 // hist bucket upper bounds in ms: 25, 50, 100, 250, 500, 1000, 2500, 5000, ∞
@@ -235,7 +244,7 @@ export const requestLogger = (): RequestHandler => {
       // actor = user id (signed in) or install id (guest with valid header)
       const userId = req.user?.id ?? null;
       const actor = userId ?? install;
-      if (actor) {
+      if (actor && !(userId && isForgotten(userId))) {
         const day = localDay(now);
         const client = clientOf(req) ?? 'other';
         const kind: 'user' | 'guest' = userId ? 'user' : 'guest';
@@ -280,6 +289,7 @@ export const requestLogger = (): RequestHandler => {
 export const recordError = (report: ErrorReport): void => {
   const r: ErrorReport = {
     ...report,
+    userId: report.userId && isForgotten(report.userId) ? null : report.userId,
     message: truncate(report.message, 2_000) || '(no message)',
     stack: truncate(report.stack, 16_000),
     userAgent: truncate(report.userAgent, 500),
@@ -443,7 +453,29 @@ export const flushTelemetry = (): Promise<void> => {
   return flushing;
 };
 
+/**
+ * Stops recording anything under a user id and takes it out of what is still buffered. Waits for a
+ * running flush, so once this resolves no write for that user can land after the caller deletes
+ * the stored rows. Call resumeRecordingUser if the account stays after all.
+ */
+export const stopRecordingUser = async (userId: string): Promise<void> => {
+  const now = Date.now();
+  for (const [id, until] of forgottenUsers) if (until <= now) forgottenUsers.delete(id);
+  forgottenUsers.set(userId, now + FORGOTTEN_USER_MS);
+
+  pendingActivity = pendingActivity.filter((row) => row.actor !== userId);
+  for (const key of activityWritten) if (key.split('\x00')[1] === userId) activityWritten.delete(key);
+  for (const { report } of pendingErrors.values()) if (report.userId === userId) report.userId = null;
+
+  await flushing;
+};
+
+export const resumeRecordingUser = (userId: string): void => {
+  forgottenUsers.delete(userId);
+};
+
 export const _resetTelemetryStateForTesting = (): void => {
+  forgottenUsers.clear();
   activityWritten.clear();
   activityWrittenDay = '';
   pendingActivity = [];

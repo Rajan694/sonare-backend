@@ -140,8 +140,12 @@ const generating = new Map<string, Promise<AiYouMayLike>>();
 
 export const cachedYouMayLike = (userId: string) => cacheGet<AiYouMayLike>(ymalKey(userId));
 
-/** Clears the cached "You may like" recommendation for a user (e.g. after play history is cleared). Never throws. */
+/**
+ * Clears the cached "You may like" recommendation for a user (after play history is cleared or the
+ * account is deleted). An answer still being generated is not cached either. Never throws.
+ */
 export const forgetYouMayLike = async (userId: string): Promise<void> => {
+  generating.delete(userId);
   if (!isRedisAvailable()) return;
   try {
     await redis.del(ymalKey(userId));
@@ -154,7 +158,7 @@ export const forgetYouMayLike = async (userId: string): Promise<void> => {
 export const generateYouMayLike = (userId: string): Promise<AiYouMayLike> => {
   const running = generating.get(userId);
   if (running) return running;
-  const job = (async (): Promise<AiYouMayLike> => {
+  const run = async (): Promise<AiYouMayLike> => {
     const listening = await readListening(userId);
     const basedOn = listening.artists.slice(0, 3);
     if (listening.namedPlays < YMAL_MIN_PLAYS) return { picks: [], basedOn: [], generatedAt: Date.now() };
@@ -184,9 +188,13 @@ export const generateYouMayLike = (userId: string): Promise<AiYouMayLike> => {
       },
     );
     const answer: AiYouMayLike = { picks, basedOn, generatedAt: Date.now() };
-    await cacheSet(ymalKey(userId), answer, YMAL_TTL);
+    // Not when forgetYouMayLike ran meanwhile: this answer comes from plays that are gone now.
+    if (generating.get(userId) === job) await cacheSet(ymalKey(userId), answer, YMAL_TTL);
     return answer;
-  })().finally(() => generating.delete(userId));
+  };
+  const job = run().finally(() => {
+    if (generating.get(userId) === job) generating.delete(userId);
+  });
   generating.set(userId, job);
   return job;
 };

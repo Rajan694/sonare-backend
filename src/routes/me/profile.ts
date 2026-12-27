@@ -1,7 +1,8 @@
 import { Router, type Request } from 'express';
 import { db } from '../../db/index.js';
-import { users, activityDaily } from '../../db/schema.js';
-import { APP_CLIENTS } from '../../services/telemetry.js';
+import { users, activityDaily, errorLogs } from '../../db/schema.js';
+import { APP_CLIENTS, resumeRecordingUser, stopRecordingUser } from '../../services/telemetry.js';
+import { forgetYouMayLike } from '../../services/ai/features.js';
 import { eq, and, inArray } from 'drizzle-orm';
 import { forgetAuthUser } from '../../middleware/auth.js';
 import bcrypt from 'bcrypt';
@@ -70,7 +71,9 @@ profileRouter.patch('/', async (req, res) => {
   res.json(userResponse(user));
 });
 
-// Deleting the account takes its library, playlists, plays and settings with it (cascade).
+// Deleting the account takes its library, playlists, plays and settings with it (cascade), plus what
+// isn't tied to the users table: its daily activity, its cached AI suggestions, and its id in error
+// reports (the reports stay, without saying whose they were).
 // The password is asked again so a borrowed, signed-in phone can't do it.
 profileRouter.delete('/', async (req, res) => {
   const { password } = parseBody(deleteAccountSchema, req);
@@ -81,7 +84,19 @@ profileRouter.delete('/', async (req, res) => {
   if (!(await bcrypt.compare(password, user.passwordHash))) {
     throw new BadRequestError("That isn't your password", 'WRONG_PASSWORD');
   }
-  await db.delete(users).where(eq(users.id, user.id));
+
+  await stopRecordingUser(user.id);
+  try {
+    await db.transaction(async (tx) => {
+      await tx.delete(users).where(eq(users.id, user.id));
+      await tx.delete(activityDaily).where(eq(activityDaily.actor, user.id));
+      await tx.update(errorLogs).set({ userId: null }).where(eq(errorLogs.userId, user.id));
+    });
+  } catch (err) {
+    resumeRecordingUser(user.id);
+    throw err;
+  }
   forgetAuthUser(user.id);
+  await forgetYouMayLike(user.id);
   res.json({ ok: true });
 });
