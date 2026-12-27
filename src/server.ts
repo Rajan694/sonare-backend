@@ -9,6 +9,7 @@ import { loadSettings, pipedApiUrl } from './services/settings.js';
 import { loadAiProviders, seedAiProvidersFromEnv } from './services/ai/providers.js';
 import { startAiHealthChecks } from './services/ai/health.js';
 import { startTitlesWorker } from './services/ai/titles.js';
+import { startQueueNamesWorker } from './services/ai/queueNames.js';
 import { flushPipedHostWrites, loadPipedHosts, startPipedHostChecks } from './services/pipedHosts.js';
 
 const start = async () => {
@@ -20,6 +21,7 @@ const start = async () => {
   startAiHealthChecks();
   startPipedHostChecks();
   startTitlesWorker();
+  startQueueNamesWorker();
   startTelemetry();
   startKeepAlive();
   const app = createApp();

@@ -8,6 +8,7 @@ import { historyRouter } from './history.js';
 import { playlistsRouter } from './playlists.js';
 import { syncRouter } from './sync.js';
 import { playerStateRouter } from './playerState.js';
+import { queuesRouter } from './queues.js';
 import { settingsRouter } from './settings.js';
 
 export const meRouter = Router();
@@ -23,4 +24,5 @@ meRouter.use(historyRouter);
 meRouter.use(playlistsRouter);
 meRouter.use(syncRouter);
 meRouter.use(playerStateRouter);
+meRouter.use(queuesRouter);
 meRouter.use(settingsRouter);

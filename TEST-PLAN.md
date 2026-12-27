@@ -268,6 +268,17 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-ME-085`       | `DELETE /api/v1/me`                                     | Its cached "You may like" goes; another account keeps its own.                                          |
 | `BE-ME-086`       | `DELETE /api/v1/me`                                     | Waits for a telemetry flush that is already writing.                                                    |
 | `BE-ME-087`       | `DELETE /api/v1/me`                                     | A failed deletion keeps the account and its activity, and it is still recorded.                         |
+| `BE-ME-088`       | `GET/PUT/DELETE /me/queues`                             | Answer 401 when signed out.                                                                             |
+| `BE-ME-089`       | `PUT /api/v1/me/queues/:id`                             | A saved queue comes back with its songs, song and second, newest first.                                 |
+| `BE-ME-090`       | `PUT /api/v1/me/queues/:id`                             | Only the last 10 stay, whichever order they arrive in; other users' queues are untouched.               |
+| `BE-ME-091`       | `PUT /api/v1/me/queues/:id`                             | The same list played again updates its entry and keeps its own name.                                    |
+| `BE-ME-092`       | `PUT /api/v1/me/queues/:id`                             | An online queue sharing 8 of 10 songs replaces the older one; 7 of 10 is another queue.                 |
+| `BE-ME-093`       | `PUT /api/v1/me/queues/:id`                             | A save older than the entry it matches changes nothing.                                                 |
+| `BE-ME-094`       | `PUT /api/v1/me/queues/:id`                             | A time in the future counts as now.                                                                     |
+| `BE-ME-095`       | `PUT /api/v1/me/queues/:id`                             | Unusable queues are refused with 400; a file's path is never stored.                                    |
+| `BE-ME-096`       | `DELETE /api/v1/me/queues/:id`                          | Removes one, leaving the others and other accounts alone.                                               |
+| `BE-ME-097`       | `PUT /api/v1/me/queues/:id`                             | Devices saving at once never leave more than 10.                                                        |
+| `BE-ME-098`       | `DELETE /api/v1/me`                                     | Deletes the account's queues and what waits to be named.                                                |
 | `BE-ME-EXTRA-001` | `GET /api/v1/me/playlists/:id`                          | Returns 404 for missing playlist.                                                                       |
 | `BE-ME-EXTRA-002` | `PATCH /api/v1/me/playlists/:id`                        | Returns 404 when attempting to edit another user's playlist.                                            |
 | `BE-ME-EXTRA-003` | `DELETE /api/v1/me/playlists/:id`                       | Returns 200 idempotently when playlist is not found.                                                    |
@@ -742,46 +753,51 @@ with the first problem as the message, and nothing is written.
 
 ## 11. AI features and storage caps
 
-| ID           | File                                   | Checks                                                                                        |
-| ------------ | -------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `BE-AI-001`  | `test/unit/aiLlm.test.ts`              | backoff grows 2, 5, 15, 30, 60 min and stays at 60                                            |
-| `BE-AI-002`  | `test/unit/aiLlm.test.ts`              | requestedWaitMs reads Retry-After, X-RateLimit-Reset and Google retryDelay                    |
-| `BE-AI-003`  | `test/unit/aiLlm.test.ts`              | errorMessage finds the provider's message in its usual shapes                                 |
-| `BE-AI-004`  | `test/unit/aiLlm.test.ts`              | parseJsonObject takes the object out of fences and chatter, else null                         |
-| `BE-AI-005`  | `test/integration/aiProviders.test.ts` | providers from the environment are added once; one deleted stays deleted                      |
-| `BE-AI-006`  | `test/integration/aiProviders.test.ts` | a 429 marks the first provider down until its Retry-After, and the second answers             |
-| `BE-AI-007`  | `test/integration/aiProviders.test.ts` | a rejected key is down for an hour; a 400 or an unusable answer moves on without marking down |
-| `BE-AI-008`  | `test/integration/aiProviders.test.ts` | an answer brings a down provider back; the backoff grows with each failure                    |
-| `BE-AI-009`  | `test/integration/aiProviders.test.ts` | none answering, none set up, or all disabled: AiUnavailableError                              |
-| `BE-AI-010`  | `test/integration/aiProviders.test.ts` | GET /app-config says whether AI is available                                                  |
-| `BE-AI-011`  | `test/integration/aiProviders.test.ts` | every call is counted per day, provider and feature, with its tokens                          |
-| `BE-AI-012`  | `test/integration/aiProviders.test.ts` | isCheckDue: unknown, down past its retry, and ok-but-stale are due; disabled never            |
-| `BE-AI-013`  | `test/integration/aiProviders.test.ts` | runDueAiChecks checks only the due ones and counts them as health usage                       |
-| `BE-AI-014`  | `test/integration/aiProviders.test.ts` | a check refused with 400 (a wrong model, say) marks the provider down for an hour             |
-| `BE-AI-015`  | `test/integration/aiRoutes.test.ts`    | the signed-in AI routes answer 401 when signed out                                            |
-| `BE-AI-016`  | `test/integration/aiRoutes.test.ts`    | with no provider answering they answer 503 AI_UNAVAILABLE                                     |
-| `BE-AI-017`  | `test/integration/aiRoutes.test.ts`    | you-may-like with fewer than 5 plays answers no picks without asking the AI                   |
-| `BE-AI-018`  | `test/integration/aiRoutes.test.ts`    | you-may-like sends the listening history, drops listed and repeated songs, and caches         |
-| `BE-AI-019`  | `test/integration/aiRoutes.test.ts`    | search plans are deduped, capped at 4, and cached for everyone by the request text            |
-| `BE-AI-020`  | `test/integration/aiRoutes.test.ts`    | a playlist draft is validated, deduped, and needs 3 songs (else the next provider is asked)   |
-| `BE-AI-021`  | `test/integration/aiRoutes.test.ts`    | playlists are limited to 10 an hour per user                                                  |
-| `BE-AI-022`  | `test/integration/aiRoutes.test.ts`    | /ai/titles answers stored fixes at once, queues the rest, and the worker fills them in        |
-| `BE-AI-023`  | `test/integration/aiRoutes.test.ts`    | /ai/titles validates its input and never answers 503 when AI is down                          |
-| `BE-AI-024`  | `test/integration/aiRoutes.test.ts`    | a provider that answers then gets marked ok, and its latency is kept                          |
-| `BE-AI-025`  | `test/integration/adminAi.test.ts`     | the AI admin routes need an admin token, not a user one                                       |
-| `BE-AI-026`  | `test/integration/adminAi.test.ts`     | adding a provider never returns its key, and checks it right away                             |
-| `BE-AI-027`  | `test/integration/adminAi.test.ts`     | adding validates the fields                                                                   |
-| `BE-AI-028`  | `test/integration/adminAi.test.ts`     | editing a name keeps the key and status; a new key resets it to unknown and re-checks         |
-| `BE-AI-029`  | `test/integration/adminAi.test.ts`     | disabling hides AI when it was the only provider; enabling checks it again                    |
-| `BE-AI-030`  | `test/integration/adminAi.test.ts`     | Check now reports the result and the provider; unknown ids are 404                            |
-| `BE-AI-031`  | `test/integration/adminAi.test.ts`     | providers are reordered with every id once, and deleted                                       |
-| `BE-AI-032`  | `test/integration/adminAi.test.ts`     | /admin/analytics/ai sums calls and tokens by provider, feature and day                        |
-| `BE-AI-033`  | `test/integration/aiRoutes.test.ts`    | /ai/titles with wait: true resolves missing fixes immediately, stores them, and returns them  |
-| `BE-AI-034`  | `test/integration/aiRoutes.test.ts`    | /ai/titles with wait: true falls back to known fixes without 503 when AI is unavailable       |
-| `BE-AI-035`  | `test/integration/aiRoutes.test.ts`    | /ai/titles with wait: true limits calls to 20 per 10 minutes per user or IP                   |
-| `BE-AI-036`  | `test/integration/aiRoutes.test.ts`    | prompt includes long format rules (series name, episode, speaker, max length)                 |
-| `BE-AI-037`  | `test/integration/aiRoutes.test.ts`    | you-may-like is not cached when its plays were deleted while the AI answered                  |
-| `BE-CAP-001` | `test/integration/storageCaps.test.ts` | prunePlayHistory keeps each user’s newest plays only                                          |
-| `BE-CAP-002` | `test/integration/storageCaps.test.ts` | a sync that goes past 1000 plays drops that user’s oldest                                     |
-| `BE-CAP-003` | `test/integration/storageCaps.test.ts` | pruneCatalogItems keeps the most recently written rows                                        |
-| `BE-CAP-004` | `test/integration/storageCaps.test.ts` | activity_daily retention is 400 days and api_usage_hourly is 90 days                          |
+| ID           | File                                    | Checks                                                                                        |
+| ------------ | --------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `BE-AI-001`  | `test/unit/aiLlm.test.ts`               | backoff grows 2, 5, 15, 30, 60 min and stays at 60                                            |
+| `BE-AI-002`  | `test/unit/aiLlm.test.ts`               | requestedWaitMs reads Retry-After, X-RateLimit-Reset and Google retryDelay                    |
+| `BE-AI-003`  | `test/unit/aiLlm.test.ts`               | errorMessage finds the provider's message in its usual shapes                                 |
+| `BE-AI-004`  | `test/unit/aiLlm.test.ts`               | parseJsonObject takes the object out of fences and chatter, else null                         |
+| `BE-AI-005`  | `test/integration/aiProviders.test.ts`  | providers from the environment are added once; one deleted stays deleted                      |
+| `BE-AI-006`  | `test/integration/aiProviders.test.ts`  | a 429 marks the first provider down until its Retry-After, and the second answers             |
+| `BE-AI-007`  | `test/integration/aiProviders.test.ts`  | a rejected key is down for an hour; a 400 or an unusable answer moves on without marking down |
+| `BE-AI-008`  | `test/integration/aiProviders.test.ts`  | an answer brings a down provider back; the backoff grows with each failure                    |
+| `BE-AI-009`  | `test/integration/aiProviders.test.ts`  | none answering, none set up, or all disabled: AiUnavailableError                              |
+| `BE-AI-010`  | `test/integration/aiProviders.test.ts`  | GET /app-config says whether AI is available                                                  |
+| `BE-AI-011`  | `test/integration/aiProviders.test.ts`  | every call is counted per day, provider and feature, with its tokens                          |
+| `BE-AI-012`  | `test/integration/aiProviders.test.ts`  | isCheckDue: unknown, down past its retry, and ok-but-stale are due; disabled never            |
+| `BE-AI-013`  | `test/integration/aiProviders.test.ts`  | runDueAiChecks checks only the due ones and counts them as health usage                       |
+| `BE-AI-014`  | `test/integration/aiProviders.test.ts`  | a check refused with 400 (a wrong model, say) marks the provider down for an hour             |
+| `BE-AI-015`  | `test/integration/aiRoutes.test.ts`     | the signed-in AI routes answer 401 when signed out                                            |
+| `BE-AI-016`  | `test/integration/aiRoutes.test.ts`     | with no provider answering they answer 503 AI_UNAVAILABLE                                     |
+| `BE-AI-017`  | `test/integration/aiRoutes.test.ts`     | you-may-like with fewer than 5 plays answers no picks without asking the AI                   |
+| `BE-AI-018`  | `test/integration/aiRoutes.test.ts`     | you-may-like sends the listening history, drops listed and repeated songs, and caches         |
+| `BE-AI-019`  | `test/integration/aiRoutes.test.ts`     | search plans are deduped, capped at 4, and cached for everyone by the request text            |
+| `BE-AI-020`  | `test/integration/aiRoutes.test.ts`     | a playlist draft is validated, deduped, and needs 3 songs (else the next provider is asked)   |
+| `BE-AI-021`  | `test/integration/aiRoutes.test.ts`     | playlists are limited to 10 an hour per user                                                  |
+| `BE-AI-022`  | `test/integration/aiRoutes.test.ts`     | /ai/titles answers stored fixes at once, queues the rest, and the worker fills them in        |
+| `BE-AI-023`  | `test/integration/aiRoutes.test.ts`     | /ai/titles validates its input and never answers 503 when AI is down                          |
+| `BE-AI-024`  | `test/integration/aiRoutes.test.ts`     | a provider that answers then gets marked ok, and its latency is kept                          |
+| `BE-AI-025`  | `test/integration/adminAi.test.ts`      | the AI admin routes need an admin token, not a user one                                       |
+| `BE-AI-026`  | `test/integration/adminAi.test.ts`      | adding a provider never returns its key, and checks it right away                             |
+| `BE-AI-027`  | `test/integration/adminAi.test.ts`      | adding validates the fields                                                                   |
+| `BE-AI-028`  | `test/integration/adminAi.test.ts`      | editing a name keeps the key and status; a new key resets it to unknown and re-checks         |
+| `BE-AI-029`  | `test/integration/adminAi.test.ts`      | disabling hides AI when it was the only provider; enabling checks it again                    |
+| `BE-AI-030`  | `test/integration/adminAi.test.ts`      | Check now reports the result and the provider; unknown ids are 404                            |
+| `BE-AI-031`  | `test/integration/adminAi.test.ts`      | providers are reordered with every id once, and deleted                                       |
+| `BE-AI-032`  | `test/integration/adminAi.test.ts`      | /admin/analytics/ai sums calls and tokens by provider, feature and day                        |
+| `BE-AI-033`  | `test/integration/aiRoutes.test.ts`     | /ai/titles with wait: true resolves missing fixes immediately, stores them, and returns them  |
+| `BE-AI-034`  | `test/integration/aiRoutes.test.ts`     | /ai/titles with wait: true falls back to known fixes without 503 when AI is unavailable       |
+| `BE-AI-035`  | `test/integration/aiRoutes.test.ts`     | /ai/titles with wait: true limits calls to 20 per 10 minutes per user or IP                   |
+| `BE-AI-036`  | `test/integration/aiRoutes.test.ts`     | prompt includes long format rules (series name, episode, speaker, max length)                 |
+| `BE-AI-037`  | `test/integration/aiRoutes.test.ts`     | you-may-like is not cached when its plays were deleted while the AI answered                  |
+| `BE-AI-038`  | `test/integration/recentQueues.test.ts` | waiting queues are named in one call, in their owner's language, with nothing personal sent   |
+| `BE-AI-039`  | `test/integration/recentQueues.test.ts` | a queue name that is too long, empty or already taken is not used                             |
+| `BE-AI-040`  | `test/integration/recentQueues.test.ts` | the AI name stays while half the songs do, then the queue is named again                      |
+| `BE-AI-041`  | `test/integration/recentQueues.test.ts` | with every provider failing the stand-in name stays, and listing the queues asks again        |
+| `BE-AI-042`  | `test/integration/recentQueues.test.ts` | a queue removed or saved again while the AI answered does not get that name                   |
+| `BE-CAP-001` | `test/integration/storageCaps.test.ts`  | prunePlayHistory keeps each user’s newest plays only                                          |
+| `BE-CAP-002` | `test/integration/storageCaps.test.ts`  | a sync that goes past 1000 plays drops that user’s oldest                                     |
+| `BE-CAP-003` | `test/integration/storageCaps.test.ts`  | pruneCatalogItems keeps the most recently written rows                                        |
+| `BE-CAP-004` | `test/integration/storageCaps.test.ts`  | activity_daily retention is 400 days and api_usage_hourly is 90 days                          |

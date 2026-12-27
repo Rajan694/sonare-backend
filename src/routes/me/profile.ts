@@ -3,6 +3,7 @@ import { db } from '../../db/index.js';
 import { users, activityDaily, errorLogs } from '../../db/schema.js';
 import { APP_CLIENTS, resumeRecordingUser, stopRecordingUser } from '../../services/telemetry.js';
 import { forgetYouMayLike } from '../../services/ai/features.js';
+import { forgetQueueNames } from '../../services/ai/queueNames.js';
 import { eq, and, inArray } from 'drizzle-orm';
 import { forgetAuthUser } from '../../middleware/auth.js';
 import bcrypt from 'bcrypt';
@@ -97,6 +98,7 @@ profileRouter.delete('/', async (req, res) => {
     throw err;
   }
   forgetAuthUser(user.id);
+  forgetQueueNames(user.id);
   await forgetYouMayLike(user.id);
   res.json({ ok: true });
 });

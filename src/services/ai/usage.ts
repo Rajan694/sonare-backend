@@ -6,7 +6,7 @@ import { logger } from '../../logger.js';
 // AI calls and tokens per UTC day, provider and feature (one small row each), for the admin
 // analytics. Health checks count too: they use the same free quota.
 
-export const AI_FEATURES = ['you-may-like', 'search', 'playlist', 'titles', 'health'] as const;
+export const AI_FEATURES = ['you-may-like', 'search', 'playlist', 'titles', 'queue-names', 'health'] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 
 export interface AiUsageEntry {

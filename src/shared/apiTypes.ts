@@ -8,7 +8,7 @@
 // Ids are namespaced: `yt:…` for server content, `sonare:…` for the user's own playlists,
 // `local:…` for device files.
 
-export type Source = "local" | "server";
+export type Source = 'local' | 'server';
 
 export interface Page<T> {
   items: T[];
@@ -79,7 +79,7 @@ export interface Playlist {
   id: string;
   name: string;
   description?: string | null;
-  kind: "local" | "synced" | "online";
+  kind: 'local' | 'synced' | 'online';
   trackCount: number | null;
   downloadedCount: number;
   /** The user's own playlists only; YouTube playlists (GET /playlists/:id) have no date. */
@@ -112,11 +112,11 @@ export interface RemovedCount {
 
 /** Search results carry a `kind` discriminator. */
 export type SearchItem =
-  | ({ kind: "track" } & Track)
-  | ({ kind: "album" } & Album)
-  | ({ kind: "artist" } & Artist)
+  | ({ kind: 'track' } & Track)
+  | ({ kind: 'album' } & Album)
+  | ({ kind: 'artist' } & Artist)
   // Playlist has its own `kind` (local/synced/online); search replaces it with the discriminator.
-  | ({ kind: "playlist" } & Omit<Playlist, "kind">);
+  | ({ kind: 'playlist' } & Omit<Playlist, 'kind'>);
 
 export interface LyricsLine {
   atMs: number;
@@ -147,7 +147,7 @@ export interface StreamInfo {
   itag?: number;
 }
 
-export type ReleasePlatform = "android" | "linux" | "windows";
+export type ReleasePlatform = 'android' | 'linux' | 'windows';
 
 /** An app build: an asset of the latest GitHub release (GET /releases). */
 export interface AppRelease {
@@ -224,6 +224,43 @@ export interface AiTitleFixes {
   fixes: Record<string, AiTitleFix>;
 }
 
+/** Where a queue was started from; the apps' PlayingFrom (shared/player/queue.ts). */
+export interface QueueOrigin {
+  kind: string;
+  name: string;
+  nameKey?: string;
+  nameArgs?: Record<string, string | number>;
+  id?: string;
+}
+
+/** `given`: the list's own name. `pending`: a stand-in until the AI names it. `ai`: the AI's name. */
+export type QueueNameState = 'given' | 'pending' | 'ai';
+
+/** PUT /me/queues/:id: a queue something else just replaced. The app makes the id. */
+export interface RecentQueueSave {
+  /** The list it came from, e.g. `playlist:yt:PL…`; one entry per list. Null for online queues. */
+  sourceKey: string | null;
+  playingFrom: QueueOrigin | null;
+  /** The song it stopped at and its neighbours in playing order, 10 at most. */
+  tracks: Track[];
+  /** How many songs the whole queue had. */
+  trackCount: number;
+  /** The song it stopped at, as an index into `tracks`. */
+  position: number;
+  positionMs: number;
+  shuffle: boolean;
+  repeat: 'off' | 'all' | 'one';
+  name: string;
+  /** Epoch ms. */
+  lastPlayedAt: number;
+}
+
+/** One of the last 10 queues the user played (GET /me/queues, newest first). */
+export interface RecentQueue extends RecentQueueSave {
+  id: string;
+  nameState: QueueNameState;
+}
+
 // Catalog metadata for tracks, albums, and artists stored in row metadata or catalog_items table.
 // Used for offline/fallback display when Piped is unreachable.
 
@@ -251,4 +288,3 @@ export interface ArtistMeta {
   thumbnail?: string;
   monthlyListeners?: number | null;
 }
-

@@ -100,7 +100,7 @@ const sanitizeThumbnail = (val: unknown): string | undefined => {
   return undefined;
 };
 
-const thumbnailSchema = z.preprocess(sanitizeThumbnail, z.string().optional());
+export const thumbnailSchema = z.preprocess(sanitizeThumbnail, z.string().optional());
 
 const idSchema = z
   .string()

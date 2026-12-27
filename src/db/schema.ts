@@ -8,11 +8,14 @@ import {
   primaryKey,
   jsonb,
   index,
+  uniqueIndex,
   bigserial,
   bigint,
   date,
   customType,
 } from 'drizzle-orm/pg-core';
+
+import type { QueueNameState, QueueOrigin, Track } from '../shared/apiTypes.js';
 
 /** Postgres integer[] — no native drizzle builder, so we use customType. */
 const intArray = customType<{ data: number[]; driverData: string }>({
@@ -206,6 +209,38 @@ export const playerState = pgTable('player_state', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
+/**
+ * The queues a user played before the current one: the last 10, with up to 10 songs each
+ * (routes/me/queues). A longer list is loaded again through `playingFrom`.
+ */
+export const recentQueues = pgTable(
+  'recent_queues',
+  {
+    userId: uuid('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    /** Made by the app when the queue starts, so saving it again updates the same row. */
+    id: uuid('id').notNull(),
+    /** The list it came from (kind and id): one row per list. Null for online queues. */
+    sourceKey: text('source_key'),
+    playingFrom: jsonb('playing_from').$type<QueueOrigin>(),
+    tracks: jsonb('tracks').$type<Track[]>().notNull(),
+    trackCount: integer('track_count').notNull(),
+    position: integer('position').default(0).notNull(),
+    positionMs: integer('position_ms').default(0).notNull(),
+    shuffle: boolean('shuffle').default(false).notNull(),
+    repeat: text('repeat').$type<'off' | 'all' | 'one'>().default('off').notNull(),
+    name: text('name').notNull(),
+    nameState: text('name_state').$type<QueueNameState>().notNull(),
+    lastPlayedAt: timestamp('last_played_at').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.userId, t.id] }),
+    sourceIdx: uniqueIndex('recent_queues_user_source_idx').on(t.userId, t.sourceKey),
+  }),
+);
+
 export const lyricsOverrides = pgTable(
   'lyrics_overrides',
   {
@@ -391,7 +426,7 @@ export const aiUsageDaily = pgTable(
     day: date('day').notNull(),
     providerId: uuid('provider_id').notNull(),
     providerName: text('provider_name').notNull(),
-    /** you-may-like | search | playlist | titles | health */
+    /** you-may-like | search | playlist | titles | queue-names | health */
     feature: text('feature').notNull(),
     calls: integer('calls').default(0).notNull(),
     failures: integer('failures').default(0).notNull(),
