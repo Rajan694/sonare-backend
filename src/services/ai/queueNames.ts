@@ -15,8 +15,11 @@ import { aiAvailable } from './providers.js';
 const TICK_MS = 10_000;
 const BATCH = 10;
 const MAX_WAITING = 500;
-/** Calls spent on one queue before it is left with its stand-in name (until it's listed again). */
+/** Calls spent on one queue before it is left with its stand-in name for a while. */
 const MAX_TRIES = 3;
+/** How long it's left alone. The apps list the queues again and again, and each listing asks. */
+const GIVE_UP_MS = 6 * 60 * 60_000;
+const MAX_FAILED = 2000;
 export const MAX_NAME_LENGTH = 30;
 
 const LANGUAGE_NAMES: Record<LanguageCode, string> = {
@@ -31,22 +34,38 @@ const LANGUAGE_NAMES: Record<LanguageCode, string> = {
 interface Waiting {
   userId: string;
   id: string;
-  tries: number;
 }
 
 const waiting = new Map<string, Waiting>();
+/** Queues the AI gave no usable name: how many calls were spent on each, and when the last was. */
+const failed = new Map<string, { tries: number; at: number }>();
 const keyOf = (userId: string, id: string) => `${userId}:${id}`;
 
-export const waitForQueueName = (userId: string, id: string): void => {
+/** `newSongs`: the queue isn't the one earlier calls failed on, so those don't count. */
+export const waitForQueueName = (userId: string, id: string, newSongs = false): void => {
   const key = keyOf(userId, id);
-  if (waiting.has(key)) return;
+  const past = failed.get(key);
+  if (past && (newSongs || Date.now() - past.at >= GIVE_UP_MS)) failed.delete(key);
+  if (waiting.has(key) || (failed.get(key)?.tries ?? 0) >= MAX_TRIES) return;
   if (waiting.size >= MAX_WAITING) waiting.delete(waiting.keys().next().value as string);
-  waiting.set(key, { userId, id, tries: 0 });
+  waiting.set(key, { userId, id });
+};
+
+const countFailure = ({ userId, id }: Waiting): void => {
+  const key = keyOf(userId, id);
+  // Saved again while the AI answered: it's waiting already, and this call wasn't about its songs.
+  if (waiting.has(key)) return;
+  const tries = (failed.get(key)?.tries ?? 0) + 1;
+  failed.delete(key);
+  if (failed.size >= MAX_FAILED) failed.delete(failed.keys().next().value as string);
+  failed.set(key, { tries, at: Date.now() });
+  waitForQueueName(userId, id);
 };
 
 /** Drops the account's queues from the waiting list (the account was deleted). */
 export const forgetQueueNames = (userId: string): void => {
   for (const [key, entry] of waiting) if (entry.userId === userId) waiting.delete(key);
+  for (const key of failed.keys()) if (key.startsWith(keyOf(userId, ''))) failed.delete(key);
 };
 
 export const waitingQueueNames = (): number => waiting.size;
@@ -123,6 +142,7 @@ const nameBatch = async (batch: Waiting[]): Promise<number> => {
   );
 
   let count = 0;
+  const unnamed = new Set(rows);
   for (const { n, name: raw } of names) {
     const row = rows[n - 1];
     const name = cleanQueueName(raw);
@@ -142,10 +162,14 @@ const nameBatch = async (batch: Waiting[]): Promise<number> => {
         ),
       )
       .returning({ id: recentQueues.id });
+    unnamed.delete(row);
     if (!saved.length) continue;
+    failed.delete(keyOf(row.userId, row.id));
     takenBy.set(row.userId, [...taken, name]);
     count += 1;
   }
+  // No name, or one that is empty, too long or taken.
+  unnamed.forEach(countFailure);
   return count;
 };
 
@@ -161,10 +185,7 @@ export const runQueueNameBatch = async (): Promise<number> => {
     return await nameBatch(batch);
   } catch (err) {
     logger.debug({ err }, 'AI: queue names failed');
-    for (const w of batch) {
-      const key = keyOf(w.userId, w.id);
-      if (w.tries + 1 < MAX_TRIES && !waiting.has(key)) waiting.set(key, { ...w, tries: w.tries + 1 });
-    }
+    batch.forEach(countFailure);
     return 0;
   } finally {
     busy = false;
@@ -182,4 +203,5 @@ export const startQueueNamesWorker = (): void => {
 /** Tests only. */
 export const resetQueueNames = (): void => {
   waiting.clear();
+  failed.clear();
 };

@@ -9,6 +9,7 @@ import {
   cleanQueueName,
   resetQueueNames,
   runQueueNameBatch,
+  waitForQueueName,
   waitingQueueNames,
 } from '../../src/services/ai/queueNames.js';
 import type { RecentQueue } from '../../src/shared/apiTypes.js';
@@ -187,6 +188,19 @@ describe('recent queues', () => {
     expect(saved).not.toHaveProperty('thumbnail');
   });
 
+  it('BE-ME-099: a very long playlist name is cut and a long id is kept, not refused', async () => {
+    const me = await account();
+    const id = `local:${'f'.repeat(900)}`;
+    const playingFrom = { kind: 'Album', name: 'N'.repeat(400), nameArgs: { name: 'A'.repeat(400), count: 2 }, id };
+    expect((await me.save(queue('a', { sourceKey: 'album:a', playingFrom }))).status).toBe(200);
+    expect((await me.list())[0].playingFrom).toEqual({
+      kind: 'Album',
+      name: 'N'.repeat(300),
+      nameArgs: { name: 'A'.repeat(300), count: 2 },
+      id,
+    });
+  });
+
   it('BE-ME-096: removing one leaves the others and other accounts alone', async () => {
     const me = await account();
     const other = await account();
@@ -323,5 +337,35 @@ describe('recent queues', () => {
     await me.remove(id);
     expect(await runQueueNameBatch()).toBe(0);
     expect(await me.list()).toEqual([]);
+  });
+
+  it('BE-AI-043: after three answers without a usable name, listing asks again only hours later', async () => {
+    await twoProviders();
+    const calls = stubProviders({ [FIRST_URL]: Array.from({ length: 9 }, () => replyJson({ names: [] })) });
+    const me = await account();
+    const id = crypto.randomUUID();
+    const at = Date.now() - 50_000;
+    await me.save(queue('a', { lastPlayedAt: at }), id);
+    const askUntilQuiet = async () => {
+      const before = calls.length;
+      for (let i = 0; i < 5; i++) {
+        await me.list();
+        await runQueueNameBatch();
+      }
+      return calls.length - before;
+    };
+    expect(await askUntilQuiet()).toBe(3);
+
+    // The same songs again are no reason to ask; other songs are, and so is time.
+    await me.save(queue('a', { position: 2, lastPlayedAt: at + 1000 }), id);
+    expect(await askUntilQuiet()).toBe(0);
+    await me.save(queue('b', { lastPlayedAt: at + 2000 }), id);
+    expect(await askUntilQuiet()).toBe(3);
+
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 6 * 60 * 60_000 + 1000);
+    // What listing does for each unnamed queue; the sign-in itself would have run out by now.
+    waitForQueueName(me.user.id, id);
+    expect(waitingQueueNames()).toBe(1);
   });
 });

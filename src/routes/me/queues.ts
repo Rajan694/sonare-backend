@@ -69,10 +69,10 @@ const queueSchema = z
     playingFrom: z
       .object({
         kind: z.string().min(1).max(40),
-        name: z.string().max(300),
+        name: text(300),
         nameKey: z.string().max(100).optional(),
-        nameArgs: z.record(z.string().max(40), z.union([z.string().max(300), z.number()])).optional(),
-        id: z.string().max(300).optional(),
+        nameArgs: z.record(z.string().max(40), z.union([text(300), z.number()])).optional(),
+        id: z.string().max(1000).optional(),
       })
       .nullable(),
     tracks: z.array(songSchema).min(1).max(MAX_QUEUE_SONGS),
@@ -185,10 +185,11 @@ queuesRouter.put('/queues/:id', async (req, res) => {
       nameState,
       lastPlayedAt,
     });
-    return nameState === 'pending';
+    if (nameState !== 'pending') return false;
+    return { newSongs: !same.some((row) => row.id === id && overlap(row.tracks, body.tracks) === 1) };
   });
 
-  if (pending) waitForQueueName(userId, id);
+  if (pending) waitForQueueName(userId, id, pending.newSongs);
   res.json({ ok: true });
 });
 

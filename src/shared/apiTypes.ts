@@ -48,6 +48,8 @@ export interface Track {
   thumbnail?: string;
   /** In an own playlist's song list: that row of the playlist, so the same song twice can be told apart. */
   entryId?: string;
+  /** In a play queue: Autoplay added it, so it isn't one of the queue's own songs. */
+  autoplay?: true;
 }
 
 export interface Album {

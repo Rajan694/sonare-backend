@@ -279,6 +279,7 @@ This document maps all backend test IDs to their specifications, assertions, and
 | `BE-ME-096`       | `DELETE /api/v1/me/queues/:id`                          | Removes one, leaving the others and other accounts alone.                                               |
 | `BE-ME-097`       | `PUT /api/v1/me/queues/:id`                             | Devices saving at once never leave more than 10.                                                        |
 | `BE-ME-098`       | `DELETE /api/v1/me`                                     | Deletes the account's queues and what waits to be named.                                                |
+| `BE-ME-099`       | `PUT /api/v1/me/queues/:id`                             | A very long playlist name is cut and a long id kept; neither is refused.                                |
 | `BE-ME-EXTRA-001` | `GET /api/v1/me/playlists/:id`                          | Returns 404 for missing playlist.                                                                       |
 | `BE-ME-EXTRA-002` | `PATCH /api/v1/me/playlists/:id`                        | Returns 404 when attempting to edit another user's playlist.                                            |
 | `BE-ME-EXTRA-003` | `DELETE /api/v1/me/playlists/:id`                       | Returns 200 idempotently when playlist is not found.                                                    |
@@ -800,6 +801,7 @@ with the first problem as the message, and nothing is written.
 | `BE-AI-040`  | `test/integration/recentQueues.test.ts` | the AI name stays while half the songs do, then the queue is named again                      |
 | `BE-AI-041`  | `test/integration/recentQueues.test.ts` | with every provider failing the stand-in name stays, and listing the queues asks again        |
 | `BE-AI-042`  | `test/integration/recentQueues.test.ts` | a queue removed or saved again while the AI answered does not get that name                   |
+| `BE-AI-043`  | `test/integration/recentQueues.test.ts` | after three answers without a usable name, listing asks again only hours later                |
 | `BE-CAP-001` | `test/integration/storageCaps.test.ts`  | prunePlayHistory keeps each user’s newest plays only                                          |
 | `BE-CAP-002` | `test/integration/storageCaps.test.ts`  | a sync that goes past 1000 plays drops that user’s oldest                                     |
 | `BE-CAP-003` | `test/integration/storageCaps.test.ts`  | pruneCatalogItems keeps the most recently written rows                                        |
