@@ -65,6 +65,10 @@ const envSchema = z.object({
   // Unset means Render's RENDER_EXTERNAL_URL, which only Render sets; 'off' turns it off.
   KEEP_ALIVE_URL: z.union([z.literal('off'), z.string().url()]).optional(),
   KEEP_ALIVE_IDLE_MINUTES: z.coerce.number().int().min(1).max(14).default(12),
+  // Telegram messages when Piped goes down and comes back (services/pipedAlerts), from the bot the
+  // CI notifications use. Both or nothing is sent.
+  TELEGRAM_BOT_TOKEN: optionalSecret,
+  TELEGRAM_CHAT_ID: optionalSecret,
   // Calendar timezone for bucketing activity rows (activity_daily.day).
   ANALYTICS_TIME_ZONE: z.string().default('Asia/Kolkata'),
 });

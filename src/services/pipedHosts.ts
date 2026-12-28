@@ -246,11 +246,13 @@ export const runPipedHostChecks = async (now = Date.now()): Promise<void> => {
 
 let started = false;
 
-export const startPipedHostChecks = (): void => {
+/** `afterRound` runs after each round of checks (pipedAlerts.ts, which can't be imported here: it needs this file). */
+export const startPipedHostChecks = (afterRound: () => Promise<void> = async () => {}): void => {
   if (started) return;
   started = true;
-  void runPipedHostChecks();
-  setInterval(() => void runPipedHostChecks(), CHECK_TICK_MS).unref();
+  const round = () => void runPipedHostChecks().then(afterRound);
+  round();
+  setInterval(round, CHECK_TICK_MS).unref();
 };
 
 // ---- The phones' protocol

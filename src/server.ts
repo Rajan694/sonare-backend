@@ -10,6 +10,7 @@ import { loadAiProviders, seedAiProvidersFromEnv } from './services/ai/providers
 import { startAiHealthChecks } from './services/ai/health.js';
 import { startTitlesWorker } from './services/ai/titles.js';
 import { startQueueNamesWorker } from './services/ai/queueNames.js';
+import { alertOnPipedChange } from './services/pipedAlerts.js';
 import { flushPipedHostWrites, loadPipedHosts, startPipedHostChecks } from './services/pipedHosts.js';
 
 const start = async () => {
@@ -19,7 +20,7 @@ const start = async () => {
   await loadAiProviders();
   await seedAiProvidersFromEnv();
   startAiHealthChecks();
-  startPipedHostChecks();
+  startPipedHostChecks(alertOnPipedChange);
   startTitlesWorker();
   startQueueNamesWorker();
   startTelemetry();

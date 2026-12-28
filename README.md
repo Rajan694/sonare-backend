@@ -88,6 +88,8 @@ Development values are in `.env.example`, production ones in `.env.production.ex
 | `APP_URL`               | `http://localhost:5183`        | yes (https)            | Base of the links in verification and reset emails                                                                                |
 | `RELEASES_REPO`         | `Rajan694/sonare`              | no                     | GitHub repo whose latest release holds the app builds                                                                             |
 | `GITHUB_TOKEN`          | unset                          | no                     | Lifts GitHub's 60 API calls an hour per IP (no scopes needed)                                                                     |
+| `TELEGRAM_BOT_TOKEN`    | unset                          | no                     | With `TELEGRAM_CHAT_ID`: a Telegram message when Piped goes down and when it is back                                              |
+| `TELEGRAM_CHAT_ID`      | unset                          | no                     | The chat those messages go to                                                                                                     |
 
 ## Folder layout
 
